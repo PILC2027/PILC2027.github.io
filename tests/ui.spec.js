@@ -59,8 +59,8 @@ async function fillRegistration(page){
 }
 test('PAR fee request validates abstract and keywords, saves abstract-only registration',async({page})=>{
  await open(page,'presenter','#papers');await page.getByRole('button',{name:'Paper/Author Registration',exact:true}).click();await page.getByRole('article').filter({hasText:'PAR students and lecturers'}).getByRole('button',{name:'Select'}).click();
- await expect(page.getByLabel('Registration type')).toHaveValue('par');
- await fillRegistration(page);await page.getByLabel('Paper title').fill('Leadership');
+ await expect(page.getByLabel('Registration type')).toHaveValue('par');await page.getByLabel(/^Discount code/).fill('P100ABC');
+ await fillRegistration(page);await page.getByLabel(/^Discount code/).fill('P100ABC');await page.getByLabel('Paper title').fill('Leadership');
  await page.getByLabel('Abstract').fill('word '.repeat(401));
  await page.getByRole('button',{name:'Submit paper',exact:true}).click();
  await expect(page.getByRole('alert')).toContainText('200–250 words');
@@ -79,7 +79,7 @@ test('PAR fee request validates abstract and keywords, saves abstract-only regis
 });
 test('admin sees billing data and can approve the PAR waiver separately',async({page})=>{
  await open(page,'admin','#papers');await fillRegistration(page);
- await page.getByLabel('Registration type').selectOption('par');
+ await page.getByLabel('Registration type').selectOption('par');await page.getByLabel(/^Discount code/).fill('P100ABC');
  await page.getByLabel('Paper title').fill('Admin research');
  await page.getByLabel('Abstract').fill(('Research abstract. '+ 'research '.repeat(210)).trim());
  await page.getByRole('button',{name:'Submit paper',exact:true}).click();
@@ -118,7 +118,7 @@ test('public visitors can browse the site but personal pages require login',asyn
 test('participant registration separates guests and authors',async({page})=>{
  await open(page,'presenter','#papers');await expect(page.getByRole('heading',{name:'Participant Registration',exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Select standard'}).click();await expect(page.locator('#guest-registration-form')).toContainText('200 EUR');
- await page.getByRole('button',{name:'Select PAR',exact:true}).click();await expect(page.getByLabel(/^Discount code/)).toBeVisible();await page.getByLabel(/^Discount code/).fill('P100ABC');await page.locator('#guest-registration-form [name=terms]').check();await page.getByRole('button',{name:'Submit guest registration'}).click();await expect(page.getByRole('status')).toContainText('Registration received');
+ await page.getByRole('button',{name:'Select PAR',exact:true}).click();await expect(page.getByLabel(/^Discount code/)).toBeVisible();await page.getByLabel(/^Discount code/).fill('P100ABC');await page.getByLabel('Billing address').fill('Test 1');await page.getByLabel('City and postal code').fill('51000 Rijeka');await page.getByLabel('Country',{exact:true}).fill('Croatia');await page.locator('#guest-registration-form [name=terms]').check();await page.getByRole('button',{name:'Submit guest registration'}).click();await expect(page.getByRole('status')).toContainText('Registration received');
  await page.getByRole('button',{name:'Paper/Author Registration',exact:true}).click();await expect(page.locator('.fee-card')).toHaveCount(4);
  await expect(page.getByRole('link',{name:'Open proceedings · PDF'})).toHaveAttribute('href','https://repozitorij.par.hr/object/par:11/FILE0');
 });
@@ -129,7 +129,7 @@ test('admin generates codes, previews and claims once, sees permanent history',a
  await expect(page.locator('.promo-code-list')).toBeVisible();const code=(await page.locator('.promo-code-list').innerText()).split(' · ')[0];expect(code).toMatch(/^P50[A-Z]{3}$/);
  await page.locator('nav a[href="#papers"]').click();await page.getByRole('button',{name:'Select standard'}).click();await page.getByLabel(/^Discount code/).fill(code);
  await page.getByRole('button',{name:'Check code',exact:true}).click();await expect(page.locator('.promo-result')).toContainText('200 EUR → 100 EUR');
- await page.locator('#guest-registration-form [name=terms]').check();await page.getByRole('button',{name:'Submit guest registration'}).click();await expect(page.getByRole('status')).toContainText('Registration received');
+ await page.getByLabel('Billing address').fill('Test 1');await page.getByLabel('City and postal code').fill('51000 Rijeka');await page.getByLabel('Country',{exact:true}).fill('Croatia');await page.locator('#guest-registration-form [name=terms]').check();await page.getByRole('button',{name:'Submit guest registration'}).click();await expect(page.getByRole('status')).toContainText('Registration received');
  await page.locator('nav a[href="#admin"]').click();await page.locator('[data-admin-tab=promos]').click();const row=page.locator('tr').filter({hasText:code});await expect(row).toContainText('Used');await expect(row).toContainText('test@example.com');
  const pending=page.waitForEvent('download');await page.getByRole('button',{name:'Download codes & history · CSV'}).click();await (await pending).saveAs('tests/generated/promo-history.csv');
  await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:'tests/generated/promos-mobile.png',fullPage:true});
@@ -188,4 +188,25 @@ test('published panels and public fees are bilingual and do not gate browsing',a
  await page.evaluate(()=>{location.hash='papers';});await expect(page.locator('#auth-form')).toHaveCount(0);
  await page.getByRole('button',{name:'Registracija rada/autora',exact:true}).click();await expect(page.locator('.fee-grid')).toContainText('290');await expect(page.locator('.fee-grid')).toContainText('580');
  await page.locator('.fee-card').first().getByRole('button').click();await expect(page.locator('#auth-form')).toBeVisible();
+});
+
+test('automatic offer is available on registration and profile, without duplicate documents',async({page})=>{
+ await open(page,'presenter','#papers');await fillRegistration(page);await page.getByLabel('Paper title').fill('Ponuda');await page.getByLabel('Abstract').fill('research '.repeat(210));await page.getByRole('button',{name:'Submit paper',exact:true}).click();
+ await expect(page.locator('.offer-card')).toHaveCount(1);await expect(page.locator('.offer-card')).toContainText('290,00');
+ const event=page.waitForEvent('download');await page.getByRole('button',{name:'Download offer PDF'}).click();await (await event).saveAs('tests/generated/offer-automatic.pdf');
+ await page.getByRole('button',{name:'Resubmit paper'}).click();await expect(page.locator('.offer-card')).toHaveCount(1);
+ await page.goto('/?test=presenter#profile');await expect(page.getByRole('heading',{name:'My offers'})).toBeVisible();
+});
+test('admin creates multi-item offer, downloads PDF, changes status and mobile fits',async({page})=>{
+ await open(page,'admin','#admin');await page.locator('[data-admin-tab=offers]').click();
+ await page.getByLabel('Fee / issuer').selectOption('guestRegistrations');await page.getByLabel('Payer / institution').fill('Sveučilište u Zagrebu – Fakultet organizacije i informatike');await page.getByLabel('Billing address').fill('Pavlinska 2');await page.getByLabel('City and postal code').fill('42000 Varaždin');await page.getByLabel('OIB / VAT ID').fill('HR71254896321');await page.getByLabel('Contact person').fill('Željka Šimić');await page.getByLabel('Email',{exact:true}).fill('demo@example.com');
+ await page.locator('[name=description0]').fill('Kotizacija za sudjelovanje na konferenciji PILC 2027');await page.locator('[name=quantity0]').fill('2');await page.locator('[name=price0]').fill('180');await page.getByRole('button',{name:'Add item'}).click();await page.locator('[name=description1]').fill('Dodatna usluga – ogledna stavka');await page.locator('[name=quantity1]').fill('2');await page.locator('[name=price1]').fill('60');await page.getByLabel('Discount (%)').fill('20');
+ await expect(page.locator('#offer-total')).toContainText('480,00');await page.getByRole('button',{name:'Save offer',exact:true}).click();await expect(page.locator('.offer-card')).toHaveCount(1);await expect(page.locator('.offer-card')).toContainText('480,00');
+ const event=page.waitForEvent('download');await page.getByRole('button',{name:'Download offer PDF'}).click();await (await event).saveAs('tests/generated/offer-manual.pdf');
+ await page.getByLabel('Offer status',{exact:true}).selectOption('paid');await expect(page.locator('.offer-card')).toContainText('Paid');await page.getByLabel('Offer status',{exact:true}).selectOption('cancelled');await expect(page.locator('.offer-card')).toContainText('Cancelled');
+ await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:'tests/generated/offers-mobile.png',fullPage:true,animations:'disabled'});
+});
+
+test('requested Croatian copy is updated while umbrella registration label stays',async({page})=>{
+ await open(page,'signedout','#home');await page.getByLabel('Switch to Croatian').click();await expect(page.locator('.presenter-card').first()).toContainText('Podaci o izlagačima bit će objavljeni ovdje.');await page.locator('nav a[href="#papers"]').click();await page.getByRole('button',{name:'Registracija rada/autora',exact:true}).click();await expect(page.getByRole('heading',{name:'Registracija autora',exact:true})).toBeVisible();await expect(page.locator('main')).toContainText('Predajte znanstveni ili stručni rad na jednu od tema iz programskih cjelina.');await expect(page.locator('nav a[href="#papers"]')).toHaveText('Registracija sudionika');await page.locator('nav a[href="#contact"]').click();await expect(page.getByRole('heading',{name:'Javite nam se.'})).toBeVisible();await expect(page.getByRole('heading',{name:'Organizacijski odbor PILC-a.'})).toBeVisible();
 });

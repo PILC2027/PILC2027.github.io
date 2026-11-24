@@ -102,6 +102,11 @@ service cloud.firestore {
         && r.payingAs in ['company','person'] && str(r.keywords,1,500) && r.keywords.split(',').size() <= 6
         && r.termsAccepted == true;
     }
+    function validBilling(r) {
+      return r.keys().hasOnly(['institution','address','city','country','vat','payingAs'])
+        && str(r.institution,1,250) && str(r.address,1,250) && str(r.city,1,120) && str(r.country,1,250)
+        && str(r.vat,0,80) && r.payingAs in ['person','company'] && (r.payingAs != 'company' || r.vat.size()>0);
+    }
     function validSubmission(d,uid) {
       return d.keys().hasOnly(['title','authors','abstract','paperUrl','ownerId','status','updatedAt','registration','feeStatus','promoCode'])
         && validPromo(d,uid,'submissions') && d.ownerId == uid && str(d.title,1,250) && str(d.authors,1,500) && str(d.abstract,1,12000)
@@ -124,7 +129,8 @@ service cloud.firestore {
     }
     match /guestRegistrations/{uid} {
       allow read: if admin() || (active() && owner(uid));
-      allow create, update: if request.resource.data.keys().hasOnly(['name','institution','email','plan','code','terms','ownerId','status','updatedAt','promoCode'])
+      allow create, update: if request.resource.data.keys().hasOnly(['name','institution','email','plan','code','terms','ownerId','status','updatedAt','promoCode','billing'])
+        && (!('billing' in request.resource.data) || validBilling(request.resource.data.billing))
         && validPromo(request.resource.data,uid,'guestRegistrations')
         && (!('promoCode' in request.resource.data) || request.resource.data.plan != 'par' || getAfter(/databases/$(database)/documents/discountClaims/$(uid)).data.percent == 100)
         && str(request.resource.data.name,1,160) && str(request.resource.data.institution,1,250)
@@ -144,6 +150,80 @@ service cloud.firestore {
         && str(request.resource.data.templatePath,1,200)
         && request.resource.data.templatePath.matches('^assets/documents/[A-Za-z0-9_-]+[.]pdf$')
         && request.resource.data.published is bool && request.resource.data.hasTemplate == true;
+      allow delete: if false;
+    }
+    // Sequential offer numbers and the document are committed atomically.
+    match /settings/offerSequence {
+      allow get: if active();
+      allow create, update: if active() && request.resource.data.keys().hasOnly(['value','offerId'])
+        && request.resource.data.value is int && request.resource.data.value > 0
+        && request.resource.data.value == (exists(/databases/$(database)/documents/settings/offerSequence) ? resource.data.value+1 : 1)
+        && !exists(/databases/$(database)/documents/offers/$(request.resource.data.offerId))
+        && getAfter(/databases/$(database)/documents/offers/$(request.resource.data.offerId)).data.sequence == request.resource.data.value
+        && getAfter(/databases/$(database)/documents/offers/$(request.resource.data.offerId)).data.createdBy == request.auth.uid
+        && getAfter(/databases/$(database)/documents/offers/$(request.resource.data.offerId)).data.createdAt == request.time;
+      allow delete: if false;
+    }
+    function itemAt(items,n) { return items.size()>n ? items[n].quantity*items[n].unitCents : 0; }
+    function validItem(items,n) {
+      return items.size()<=n || (items[n].keys().hasOnly(['description','quantity','unitCents']) && str(items[n].description,1,250)
+        && items[n].quantity is int && items[n].quantity>=1 && items[n].quantity<=100
+        && items[n].unitCents is int && items[n].unitCents>=0 && items[n].unitCents<=10000000);
+    }
+    function validManualDetails(d) {
+      return d.customer.keys().hasOnly(['name','address','city','country','vat','contact','email'])
+        && str(d.customer.name,1,500) && str(d.customer.email,3,254)
+        && d.customer.email.matches('^[^ @]+@[^ @]+[.][^ @]+$')
+        && d.items is list && d.items.size()>=1 && d.items.size()<=8
+        && validItem(d.items,0);
+    }
+    function validOffer(d,id) {
+      return d.keys().hasOnly(['source','target','plan','issuer','customer','items','percent','taxRate','promoCode','baseCents','discountCents','netCents','taxCents','totalCents','validDays','note','ownerId','sequence','status','createdBy','createdAt','statusUpdatedBy','statusUpdatedAt'])
+        && d.target in ['submissions','guestRegistrations'] && d.source in ['automatic','manual'] && str(d.plan,1,20)
+        && d.issuer == (d.target=='submissions'
+          ? {'name':'Veleučilište PAR','oib':'89694105768','iban':'HR5623600001102314249','address':'Trg Riječke rezolucije 4, 51000 Rijeka','bic':'ZABAHR2X','email':'conference@par.hr'}
+          : {'name':'PAR d.o.o.','oib':'50876356002','iban':'HR7023600001101958686','address':'Trg Riječke rezolucije 4, 51000 Rijeka','bic':'ZABAHR2X','email':'conference@par.hr'})
+        && (d.source=='automatic' || validManualDetails(d))
+        && d.percent is int && d.percent>=0 && d.percent<=100 && d.taxRate == (d.target=='submissions'?0:25)
+        && d.baseCents == (d.source=='automatic'?d.items[0].unitCents:itemAt(d.items,0)+itemAt(d.items,1)+itemAt(d.items,2)+itemAt(d.items,3)+itemAt(d.items,4)+itemAt(d.items,5)+itemAt(d.items,6)+itemAt(d.items,7))
+        && d.discountCents == math.round(d.baseCents * d.percent / 100.0)
+        && d.netCents == d.baseCents-d.discountCents && d.taxCents == math.round(d.netCents * d.taxRate / 100.0)
+        && d.totalCents == d.netCents+d.taxCents
+        && d.validDays is int && d.validDays>=1 && d.validDays<=90 && str(d.note,0,2000) && str(d.promoCode,0,10)
+        && str(d.ownerId,0,128) && d.status=='issued' && d.createdBy==request.auth.uid && d.createdAt==request.time
+        && d.statusUpdatedBy==request.auth.uid && d.statusUpdatedAt==request.time
+        && getAfter(/databases/$(database)/documents/settings/offerSequence).data.offerId==id
+        && getAfter(/databases/$(database)/documents/settings/offerSequence).data.value==d.sequence;
+    }
+    function automaticPrice(d) {
+      let early=request.time < timestamp.date(2027,2,1)+duration.value(23,'h');
+      return d.target=='guestRegistrations' ? (early?20000:25000) : d.plan=='two' ? (early?42000:47000) : d.plan=='three' ? (early?53000:58000) : (early?29000:34000);
+    }
+    function automaticCustomer(d,r,b) {
+      return d.customer == {'name':b.payingAs=='company'?b.institution:(d.target=='submissions'?r.authors:r.name),
+        'address':b.address,'city':b.city,'country':b.country,'vat':b.vat,
+        'contact':d.target=='submissions'?r.authors:r.name,'email':d.target=='submissions'?b.contactEmail:r.email};
+    }
+    function validAutomaticOffer(d,id) {
+      let r=getAfter(/databases/$(database)/documents/$(d.target)/$(request.auth.uid)).data;
+      let claim=/databases/$(database)/documents/discountClaims/$(request.auth.uid);
+      let hasClaim=existsAfter(claim) && getAfter(claim).data.target==d.target;
+      return d.ownerId==request.auth.uid && id==d.target+'_'+request.auth.uid && d.source=='automatic'
+        && r.updatedAt==request.time && r.status=='submitted'
+        && d.plan==(d.target=='submissions'?r.registration.registrationType:r.plan)
+        && d.items.size()==1 && d.items[0].quantity==1 && d.items[0].unitCents==automaticPrice(d)
+        && d.items[0].description==(d.target=='submissions'?'PILC 2027 - kotizacija za autore ('+(d.plan=='two'?'2':d.plan=='three'?'3+':'1')+')':'PILC 2027 - kotizacija za gosta')
+        && d.percent==(hasClaim?getAfter(claim).data.percent:0) && d.promoCode==(hasClaim?getAfter(claim).data.code:'')
+        && (d.plan!='par'||d.percent==100) && d.validDays==15 && d.note==''
+        && automaticCustomer(d,r,d.target=='submissions'?r.registration:r.billing);
+    }
+    match /offers/{id} {
+      allow get: if admin() || (active() && (id=='submissions_'+request.auth.uid || id=='guestRegistrations_'+request.auth.uid || resource.data.ownerId==request.auth.uid));
+      allow list: if admin() || (active() && resource.data.ownerId==request.auth.uid);
+      allow create: if active() && validOffer(request.resource.data,id)
+        && ((admin() && request.resource.data.source=='manual' && request.resource.data.plan=='manual' && request.resource.data.promoCode=='') || validAutomaticOffer(request.resource.data,id));
+      allow update: if admin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','statusUpdatedBy','statusUpdatedAt'])
+        && request.resource.data.status in ['issued','paid','cancelled'] && request.resource.data.statusUpdatedBy==request.auth.uid && request.resource.data.statusUpdatedAt==request.time;
       allow delete: if false;
     }
     function canReadNotice(d) {

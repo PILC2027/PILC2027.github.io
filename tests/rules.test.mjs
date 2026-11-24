@@ -131,3 +131,47 @@ test('2027 author metadata validates abstract, keywords, JEL and category',async
  await assertFails(setDoc(ref,{...row,registration:{...registration,keywords:'one,two'}}));
  await assertSucceeds(setDoc(ref,{...row,registration:{...registration,keywords:'a,b,c,d,e,f'}}));
 });
+import {automaticOffer,manualOffer} from '../src/offers.js';
+const billing={institution:'PAR',address:'Test 1',city:'51000 Rijeka',country:'Hrvatska',vat:'',payingAs:'person'};
+async function offerBatch(db,id,offer,registration=null){
+ const counter=doc(db,'settings','offerSequence'),prev=await getDoc(counter),sequence=(prev.data()?.value||0)+1;
+ const batch=writeBatch(db);if(registration)batch.set(doc(db,offer.target,offer.ownerId),registration);
+ batch.set(doc(db,'offers',id),{...offer,sequence,status:'issued',createdAt:serverTimestamp(),createdBy:offer.ownerId||'admin',statusUpdatedAt:serverTimestamp(),statusUpdatedBy:offer.ownerId||'admin'});
+ batch.set(counter,{value:sequence,offerId:id});return batch.commit();
+}
+test('automatic offers enforce prices, ownership, unique sequence and immutable financial snapshots',async()=>{
+ const db=ctx('guest').firestore(),r={name:'Ana',institution:'PAR',email:'person@example.com',plan:'standard',code:'',promoCode:'',terms:true,billing,ownerId:'guest',status:'submitted',updatedAt:serverTimestamp()},o={...automaticOffer('guestRegistrations',r,null),ownerId:'guest'};
+ await assertFails(offerBatch(db,'guestRegistrations_guest',{...o,totalCents:1},r));
+ await assertSucceeds(offerBatch(db,'guestRegistrations_guest',o,r));
+ await assertSucceeds(getDoc(doc(db,'offers','guestRegistrations_guest')));
+ await assertFails(getDoc(doc(ctx('presenter').firestore(),'offers','guestRegistrations_guest')));
+ await assertFails(getDocs(collection(db,'offers')));
+ await assertFails(updateDoc(doc(db,'offers','guestRegistrations_guest'),{totalCents:1}));
+ await assertFails(updateDoc(doc(db,'offers','guestRegistrations_guest'),{status:'paid',statusUpdatedBy:'guest',statusUpdatedAt:serverTimestamp()}));
+ await assertFails(updateDoc(doc(db,'settings','offerSequence'),{value:99}));
+ await assertFails(offerBatch(db,'guestRegistrations_guest',o,r));
+ await assertSucceeds(updateDoc(doc(ctx('admin').firestore(),'offers','guestRegistrations_guest'),{status:'paid',statusUpdatedBy:'admin',statusUpdatedAt:serverTimestamp()}));
+ await assertFails(updateDoc(doc(ctx('admin').firestore(),'offers','guestRegistrations_guest'),{totalCents:1}));
+});
+test('manual offers are admin-only and validate cents arithmetic and recipients',async()=>{
+ const o={...manualOffer({target:'submissions',customer:{name:'Ana',address:'Test 1',city:'Rijeka',country:'HR',vat:'',contact:'Ana',email:'ana@example.com'},items:[{description:'Kotizacija',quantity:2,unitCents:18000},{description:'Dodatna usluga',quantity:2,unitCents:6000}],percent:20,validDays:15}),ownerId:''};
+ await assertSucceeds(offerBatch(ctx('admin').firestore(),'manual-one',o));
+ await assertFails(offerBatch(ctx('admin').firestore(),'manual-wrong',{...o,taxCents:5}));
+ await assertFails(offerBatch(ctx('guest').firestore(),'manual-evil',{...o,ownerId:'guest'}));
+ await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(),'offers','manual-one')));
+});
+
+test('a discount, guest registration, offer and sequence commit together',async()=>{
+ for(const percent of [20,50,100]){
+  const uid='offer-'+percent,code='P'+percent+'OFR';await promoUser(uid);await setDoc(doc(ctx('admin').firestore(),'promoCodes',code),promoRow(percent));
+  const db=ctx(uid).firestore(),counter=doc(db,'settings','offerSequence'),sequence=(await getDoc(counter)).data().value+1;
+  const r={name:'Ana Horvat',institution:'PAR',email:'person@example.com',plan:percent===100?'par':'standard',code,promoCode:code,terms:true,billing,ownerId:uid,status:'submitted',updatedAt:serverTimestamp()};
+  const offer={...automaticOffer('guestRegistrations',r,{target:'guestRegistrations',percent,code}),ownerId:uid,sequence,status:'issued',createdBy:uid,createdAt:serverTimestamp(),statusUpdatedBy:uid,statusUpdatedAt:serverTimestamp()};
+  const batch=writeBatch(db);batch.set(doc(db,'guestRegistrations',uid),r);batch.update(doc(db,'promoCodes',code),{usedBy:uid,usedAt:serverTimestamp()});batch.set(doc(db,'discountClaims',uid),{code,percent,year:2027,target:'guestRegistrations',ownerId:uid,name:'Ana Horvat',email:'person@example.com',claimedAt:serverTimestamp()});batch.set(doc(db,'offers','guestRegistrations_'+uid),offer);batch.set(counter,{value:sequence,offerId:'guestRegistrations_'+uid});await assertSucceeds(batch.commit());
+ }
+});
+test('automatic author offer uses approved package and no additional VAT',async()=>{
+ const uid='offer-author';await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'users',uid),data({role:'presenter',status:'approved'})));
+ const r={title:'Leadership',authors:'Ana Horvat',abstract:'word '.repeat(210).trim(),paperUrl:'',ownerId:uid,status:'submitted',updatedAt:serverTimestamp(),promoCode:'',feeStatus:'pending',registration:{...billing,contactEmail:'person@example.com',phone:'123',registrationType:'three',keywords:'one,two,three',termsAccepted:true,paperCategory:'original',jelCodes:'M12,O15'}};
+ await assertSucceeds(offerBatch(ctx(uid).firestore(),'submissions_'+uid,{...automaticOffer('submissions',r,null),ownerId:uid},r));
+});

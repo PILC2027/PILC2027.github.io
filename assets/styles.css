@@ -117,3 +117,5 @@ nav a[href="#academy"]{max-width:none;white-space:nowrap;line-height:1.4}
 /* Anchor the headline over the sea, leaving the hotel visible. */
 .hero-title-line{display:block}
 @media(min-width:701px){.page>.home-hero{align-items:flex-start;padding-top:clamp(70px,5vw,100px)}.page>.home-hero .hero-copy{width:87%;margin:0 auto}.home-hero .hero-copy h1{font-size:clamp(44px,4.7vw,70px);max-width:720px;text-wrap:initial}}
+
+.offer-item{display:grid;grid-template-columns:minmax(180px,3fr) minmax(70px,1fr) minmax(120px,1fr) auto;gap:12px;align-items:end;margin:16px 0}.offer-card{margin:14px 0;overflow-wrap:anywhere}.offer-card .button-row{align-items:end}.offer-card .field{margin:0}@media(max-width:700px){.offer-item{grid-template-columns:1fr 1fr}.offer-item .field:first-child{grid-column:1/-1}.offer-card .button-row{align-items:stretch;flex-direction:column}}

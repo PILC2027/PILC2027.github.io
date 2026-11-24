@@ -1,10 +1,14 @@
 import {generateCode, normalizeCode, validCode, DISCOUNTS} from './promo.js';
+import {automaticOffer,manualOffer} from './offers.js';
 import { initializeApp } from 'firebase/app';
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence, reload } from 'firebase/auth';
 import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot, collection, getDocs, addDoc, deleteDoc, serverTimestamp, query, where, writeBatch, runTransaction } from 'firebase/firestore';
 import { firebaseConfig } from './config.js';
 const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getFirestore(app);
 export const api={
+ async offers(all=false){const ref=collection(db,'offers');return (await getDocs(all?ref:query(ref,where('ownerId','==',auth.currentUser.uid)))).docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.sequence-a.sequence);},
+ async createOffer(data){const ref=doc(collection(db,'offers')),counter=doc(db,'settings','offerSequence'),offer=manualOffer(data);await runTransaction(db,async tx=>{const s=await tx.get(counter),sequence=(s.data()?.value||0)+1;tx.set(ref,{...offer,ownerId:data.ownerId||'',sequence,status:'issued',createdBy:auth.currentUser.uid,createdAt:serverTimestamp(),statusUpdatedBy:auth.currentUser.uid,statusUpdatedAt:serverTimestamp()});tx.set(counter,{value:sequence,offerId:ref.id});});return ref.id;},
+ offerStatus:(id,status)=>updateDoc(doc(db,'offers',id),{status,statusUpdatedBy:auth.currentUser.uid,statusUpdatedAt:serverTimestamp()}),
  async discountClaim(){const s=await getDoc(doc(db,'discountClaims',auth.currentUser.uid));return s.exists()?s.data():null;},
  async promoCodes(){return (await getDocs(collection(db,'promoCodes'))).docs.map(d=>({id:d.id,...d.data()}));},
  async discountClaims(){return (await getDocs(collection(db,'discountClaims'))).docs.map(d=>({id:d.id,...d.data()}));},
@@ -70,12 +74,13 @@ export const api={
 
 // Claim and registration commit together: failed forms never consume a code.
 async function saveRegistration(target,data){
- const uid=auth.currentUser.uid, claimRef=doc(db,'discountClaims',uid);
+ const uid=auth.currentUser.uid, claimRef=doc(db,'discountClaims',uid),offerRef=doc(db,'offers',target+'_'+uid),counter=doc(db,'settings','offerSequence');
  await runTransaction(db,async tx=>{
    const existing=await tx.get(claimRef);
+   const previousOffer=await tx.get(offerRef),sequenceSnapshot=previousOffer.exists()?null:await tx.get(counter);
+   let claim=existing.exists()?existing.data():null;
    let code=normalizeCode(data.promoCode);
    if(existing.exists()){
-     const claim=existing.data();
      if(claim.target===target){if(code&&code!==claim.code)throw {code:'promo-bound'};code=claim.code;}
      else if(code)throw {code:'promo-bound'};
    }else if(code){
@@ -86,9 +91,20 @@ async function saveRegistration(target,data){
      const p=(await tx.get(doc(db,'users',uid))).data(),percent=snapshot.data().percent;
      if(target==='guestRegistrations'&&data.plan==='par'&&percent!==100)throw {code:'promo-par'};
      tx.update(ref,{usedBy:uid,usedAt:serverTimestamp()});
-     tx.set(claimRef,{code,percent,year:2027,target,ownerId:uid,name:p.firstName+' '+p.lastName,email:p.email,claimedAt:serverTimestamp()});
+     claim={code,percent,year:2027,target,ownerId:uid,name:p.firstName+' '+p.lastName,email:p.email,claimedAt:serverTimestamp()};
+     tx.set(claimRef,claim);
    }
    if(target==='guestRegistrations'&&data.plan==='par'&&!code)throw {code:'promo-par'};
+   if(target==='submissions'&&data.registration.registrationType==='par'&&!(claim?.target===target&&claim.percent===100))throw {code:'promo-par'};
+   if(previousOffer.exists()){
+     const before=previousOffer.data(),after=automaticOffer(target,data,claim);
+     if(before.plan!==after.plan||before.percent!==after.percent||Object.keys(after.customer).some(k=>before.customer[k]!==after.customer[k]))throw {code:'offer-change'};
+   }
+   if(!previousOffer.exists()){
+     const sequence=(sequenceSnapshot.data()?.value||0)+1,offer=automaticOffer(target,data,claim);
+     tx.set(offerRef,{...offer,ownerId:uid,sequence,status:'issued',createdBy:uid,createdAt:serverTimestamp(),statusUpdatedBy:uid,statusUpdatedAt:serverTimestamp()});
+     tx.set(counter,{value:sequence,offerId:offerRef.id});
+   }
    tx.set(doc(db,target,uid),{...data,promoCode:code,ownerId:uid,status:'submitted',updatedAt:serverTimestamp()});
  });
 }
