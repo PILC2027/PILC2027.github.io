@@ -31,7 +31,7 @@ export async function certificate(profile,{demo=false,template=null,settings={}}
   const availableWidth=Math.min(page.getWidth()*.75,2*Math.min(x-20,page.getWidth()-x-20));
   const size=Math.min(Number(settings.fontSize??30),availableWidth/Math.max(font.widthOfTextAtSize(name,1),1));
   page.drawText(name,{x:x-font.widthOfTextAtSize(name,size)/2,y,size,font,color:navy});
-  if(demo)center(page,font,'DEMO · OGLEDNI PRIMJER · NIJE SLUŽBENA POTVRDA',28,11,rgb(.65,.23,.12));
+  if(demo)center(page,font,'OGLEDNI PRIMJER · SAMPLE · NIJE SLUŽBENA POTVRDA',28,11,rgb(.65,.23,.12));
   return pdf.save();
 }
 export async function badge(profile,role){
