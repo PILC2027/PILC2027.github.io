@@ -211,7 +211,7 @@ test('requested Croatian copy is updated while umbrella registration label stays
  await open(page,'signedout','#home');await page.getByLabel('Switch to Croatian').click();await expect(page.locator('.presenter-card')).toHaveCount(0);await expect(page.locator('main')).not.toContainText('Demo');await page.locator('nav a[href="#papers"]').click();await page.getByRole('button',{name:'Registracija rada/autora',exact:true}).click();await expect(page.getByRole('heading',{name:'Registracija autora',exact:true})).toBeVisible();await expect(page.locator('main')).toContainText('Predajte znanstveni ili stručni rad na jednu od tema iz programskih cjelina.');await expect(page.locator('nav a[href="#papers"]')).toHaveText('Registracija sudionika');await page.locator('nav a[href="#contact"]').click();await expect(page.getByRole('heading',{name:'Javite nam se.'})).toBeVisible();await expect(page.getByRole('heading',{name:'Organizacijski odbor PILC-a.'})).toBeVisible();
 });
 
-test('December timetable matches home preview, conference and academy in both languages',async({page})=>{
+test('December timetable matches full home schedule, conference and academy in both languages',async({page})=>{
  await open(page,'signedout','#programme');
  for(const language of ['en','hr']){
   if(language==='hr')await page.getByLabel('Switch to Croatian').click();
@@ -221,7 +221,7 @@ test('December timetable matches home preview, conference and academy in both la
     await page.goto('/?test=signedout#'+route);await page.locator(`[data-day="${day}"]`).click();
     records[route]=await page.locator('.schedule .session').evaluateAll(rows=>rows.map(r=>({time:r.querySelector('.session-time').textContent,title:r.querySelector('h3').textContent})));
    }
-   expect(records.academy).toEqual(records.programme);expect(records.home).toEqual(records.programme.slice(0,3));
+   expect(records.academy).toEqual(records.programme);expect(records.home).toEqual(records.programme);
    expect(records.programme[0].time).toBe(day==='20'?'10:0010:15':'10:0010:30');
   }
  }
