@@ -210,3 +210,25 @@ test('admin creates multi-item offer, downloads PDF, changes status and mobile f
 test('requested Croatian copy is updated while umbrella registration label stays',async({page})=>{
  await open(page,'signedout','#home');await page.getByLabel('Switch to Croatian').click();await expect(page.locator('.presenter-card')).toHaveCount(0);await expect(page.locator('main')).not.toContainText('Demo');await page.locator('nav a[href="#papers"]').click();await page.getByRole('button',{name:'Registracija rada/autora',exact:true}).click();await expect(page.getByRole('heading',{name:'Registracija autora',exact:true})).toBeVisible();await expect(page.locator('main')).toContainText('Predajte znanstveni ili stručni rad na jednu od tema iz programskih cjelina.');await expect(page.locator('nav a[href="#papers"]')).toHaveText('Registracija sudionika');await page.locator('nav a[href="#contact"]').click();await expect(page.getByRole('heading',{name:'Javite nam se.'})).toBeVisible();await expect(page.getByRole('heading',{name:'Organizacijski odbor PILC-a.'})).toBeVisible();
 });
+
+test('December timetable matches home preview, conference and academy in both languages',async({page})=>{
+ await open(page,'signedout','#programme');
+ for(const language of ['en','hr']){
+  if(language==='hr')await page.getByLabel('Switch to Croatian').click();
+  for(const day of ['18','19','20']){
+   const records={};
+   for(const route of ['programme','academy','home']){
+    await page.goto('/?test=signedout#'+route);await page.locator(`[data-day="${day}"]`).click();
+    records[route]=await page.locator('.schedule .session').evaluateAll(rows=>rows.map(r=>({time:r.querySelector('.session-time').textContent,title:r.querySelector('h3').textContent})));
+   }
+   expect(records.academy).toEqual(records.programme);expect(records.home).toEqual(records.programme.slice(0,3));
+   expect(records.programme[0].time).toBe(day==='20'?'10:0010:15':'10:0010:30');
+  }
+ }
+ await page.goto('/?test=signedout#programme');await page.locator('[data-day="18"]').click();
+ const panels=page.locator('.schedule .session').filter({hasText:/I\. LEADERSHIP|II\. TECHNOLOGY|III\. SUSTAINABILITY|IV\. IMPACT|V\. GLOBAL/});await expect(panels).toHaveCount(5);
+ expect(await panels.locator('.session-time').allTextContents()).toEqual(['11:0011:35','11:5512:30','14:5015:25','15:4516:20','16:2517:00']);
+ const evening=page.locator('.schedule .session').last();await expect(evening).toContainText('20:00');const url=new URL(await evening.getByRole('link',{name:/Google Calendar/}).getAttribute('href'));expect(url.searchParams.get('dates')).toBe('20270318/20270319');expect(url.searchParams.get('details')).toContain('20:00');
+ await page.locator('[data-day="20"]').click();expect(await page.locator('.schedule .session-time').allTextContents()).toEqual(['10:0010:15','10:1510:35','10:3511:10','11:1011:30','11:3013:00','12:5013:00']);
+ await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:'tests/generated/programme-december-mobile.png',fullPage:true,animations:'disabled'});
+});

@@ -25,7 +25,9 @@ export const panelGroups = [
         "titleEn": "The Courage to Lead: Decision-Making in Times of Uncertainty",
         "titleHr": "Hrabrost lidera: donošenje odluka u vremenima neizvjesnosti"
       }
-    ]
+    ],
+    "overviewHr": "Cjelina je posvećena ulozi čovjeka u suvremenom liderstvu. Obuhvaća svrhu vođenja, međugeneracijsku suradnju i različite pristupe donošenju odluka. Povezuje pitanja odgovornosti, uključivosti i vođenja u uvjetima neizvjesnosti.",
+    "overviewEn": "This programme area focuses on people in contemporary leadership. It covers purpose, intergenerational collaboration and different approaches to decision-making. It connects responsibility, inclusion and leading through uncertainty."
   },
   {
     "titleEn": "Technology & Innovation",
@@ -53,7 +55,9 @@ export const panelGroups = [
         "titleEn": "Cybersecurity Is Leadership: Protecting Trust in a Digital World",
         "titleHr": "Računalna sigurnost i liderstvo: zaštita povjerenja u digitalnom svijetu"
       }
-    ]
+    ],
+    "overviewHr": "Cjelina povezuje umjetnu inteligenciju, poslovnu transformaciju i razvoj novih industrija. U središtu su odnos ljudske prosudbe i tehnologije te put od inovacije do njezine primjene. Uključuje i pitanja digitalnog povjerenja i računalne sigurnosti.",
+    "overviewEn": "This programme area connects artificial intelligence, business transformation and emerging industries. It explores the relationship between human judgement and technology, and the path from innovation to application. Digital trust and cybersecurity are also part of the discussion."
   },
   {
     "titleEn": "Sustainability & Future Economy",
@@ -81,7 +85,9 @@ export const panelGroups = [
         "titleEn": "Rethinking Growth: Can Business Be Profitable and Regenerative?",
         "titleHr": "Novo promišljanje rasta: može li poslovanje biti profitabilno i regenerativno?"
       }
-    ]
+    ],
+    "overviewHr": "Cjelina razmatra održivost kao dio razvoja industrije i konkurentnosti. Povezuje zeleno i plavo gospodarstvo s inovacijama i novim modelima rasta. Naglasak je na odnosu poslovnih rezultata, dugoročnog razvoja i odgovornosti prema okolišu.",
+    "overviewEn": "This programme area examines sustainability in industrial development and competitiveness. It connects the green and blue economies with innovation and new models of growth. The focus is on business outcomes, long-term development and environmental responsibility."
   },
   {
     "titleEn": "Impact & Society",
@@ -109,7 +115,9 @@ export const panelGroups = [
         "titleEn": "Cities That Lead: Can Public Innovation Transform Everyday Life?",
         "titleHr": "Gradovi koji predvode: mogu li inovacije u javnom sektoru unaprijediti svakodnevicu?"
       }
-    ]
+    ],
+    "overviewHr": "Cjelina povezuje obrazovanje, javni sektor, zdravlje i povjerenje. Razmatra pripremu budućih generacija za tržište rada te ulogu institucija u svakodnevnom životu. Obuhvaća dobrobit pojedinca i društveni učinak odgovornog liderstva.",
+    "overviewEn": "This programme area connects education, the public sector, health and trust. It considers how future generations are prepared for work and how institutions shape everyday life. It covers individual wellbeing and the social impact of responsible leadership."
   },
   {
     "titleEn": "Global Leaders & Future Leaders",
@@ -137,6 +145,8 @@ export const panelGroups = [
         "titleEn": "The Leadership Relay: What Must Today's Leaders Pass On?",
         "titleHr": "Liderska štafeta: što današnji lideri moraju prenijeti na nove generacije?"
       }
-    ]
+    ],
+    "overviewHr": "Cjelina je usmjerena na globalni rast, kreativnost i novu generaciju lidera. Povezuje poduzetništvo i međunarodna partnerstva s iskustvima kulture, sporta i turizma. Otvara pitanje prijenosa znanja, odgovornosti i iskustva na buduće lidere.",
+    "overviewEn": "This programme area focuses on global growth, creativity and the next generation of leaders. It connects entrepreneurship and international partnerships with culture, sport and tourism. It explores the transfer of knowledge, responsibility and experience to future leaders."
   }
 ];
