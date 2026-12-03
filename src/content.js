@@ -143,8 +143,8 @@ export const demoSessions=[
     "end": "11:00",
     "room": "",
     "titleEn": "Opening keynote: Where Leaders Meet Future Leaders",
-    "titleHr": "Uvodno predavanje: Gdje iskusni lideri susreću buduće lidere",
-    "type": "Keynote / Uvodno predavanje",
+    "titleHr": "Glavno predavanje: Gdje iskusni lideri susreću buduće lidere",
+    "type": "Keynote / Glavno predavanje",
     "speakersTbc": true
   },
   {
@@ -230,8 +230,8 @@ export const demoSessions=[
     "end": "14:30",
     "room": "",
     "titleEn": "Keynote: The Changing World of Work",
-    "titleHr": "Uvodno predavanje: Svijet rada koji se mijenja",
-    "type": "Keynote / Uvodno predavanje",
+    "titleHr": "Glavno predavanje: Svijet rada koji se mijenja",
+    "type": "Keynote / Glavno predavanje",
     "speakersTbc": true
   },
   {
@@ -352,8 +352,8 @@ export const demoSessions=[
     "end": "11:00",
     "room": "",
     "titleEn": "Keynote — topic TBC",
-    "titleHr": "Uvodno predavanje — tema TBC",
-    "type": "Keynote / Uvodno predavanje",
+    "titleHr": "Glavno predavanje — tema TBC",
+    "type": "Keynote / Glavno predavanje",
     "speakersTbc": true
   },
   {
@@ -439,8 +439,8 @@ export const demoSessions=[
     "end": "14:30",
     "room": "",
     "titleEn": "Keynote — topic TBC",
-    "titleHr": "Uvodno predavanje — tema TBC",
-    "type": "Keynote / Uvodno predavanje",
+    "titleHr": "Glavno predavanje — tema TBC",
+    "type": "Keynote / Glavno predavanje",
     "speakersTbc": true
   },
   {
@@ -562,7 +562,7 @@ export const demoSessions=[
     "time": "10:35",
     "end": "11:10",
     "titleEn": "Keynote: The Champion’s Mindset",
-    "titleHr": "Uvodno predavanje: Pobjednički način razmišljanja",
+    "titleHr": "Glavno predavanje: Pobjednički način razmišljanja",
     "room": "",
     "type": "PILC",
     "speakersTbc": true
