@@ -1,3 +1,4 @@
+import {contentValues} from '../src/site-content.js';
 import {sanitizeSession} from '../src/programme-model.js';
 import {demoSessions} from '../src/content.js';
 import {automaticOffer,manualOffer} from '../src/offers.js';
@@ -16,7 +17,24 @@ const programmeNotify=()=>programmeCallback?.({sessions:structuredClone(sessions
 let users=[base,{...base,id:'pending-person',firstName:'Ana',lastName:'Horvat',role:'guest',requestedRole:'presenter',status:'pending',email:'ana@example.com'}];
 let saved=JSON.parse(localStorage.getItem('mock-saved')||'[]'),reads=[],notices=[],noticeCallback;
 const notify=()=>noticeCallback?.(notices.filter(n=>['all','role:'+profile.role,'user:'+profile.id].includes(n.audience)));
+const published={},contentHistory=new Map();
+let notifyContent;
 export const api={
+ observeContent(cb,fail,includeHidden){
+  notifyContent=()=>cb(structuredClone(Object.fromEntries(Object.entries(published).filter(([,d])=>includeHidden||d.published))));
+  queueMicrotask(notifyContent);return ()=>{notifyContent=null;};
+ },
+ async publishContent(section,values,expectedRevision=0){
+  if(!user||profile.role!=='admin')throw {code:'permission-denied'};
+  const previous=published[section];
+  if((previous?.revision||0)!==expectedRevision)throw {code:'content-conflict'};
+  const revision=expectedRevision+1,rows=contentHistory.get(section)||[];
+  rows.unshift({id:String(revision),values:contentValues(section,previous?.values),revision,changedAt:offerTime(),changedBy:user.uid});
+  contentHistory.set(section,rows);
+  published[section]={values:structuredClone(values),revision,published:section!=='announcement'||values.enabled};
+  notifyContent?.();return structuredClone(published[section]);
+ },
+ async contentHistory(section){return structuredClone(contentHistory.get(section)||[]);},
  async offers(){return [...offers].reverse();},async createOffer(data){const id="manual-"+offers.length;offers.push({...manualOffer(data),id,ownerId:data.ownerId,sequence:offers.length+1,status:"issued",createdAt:offerTime()});return id;},async offerStatus(id,status){offers.find(o=>o.id===id).status=status;},
  async discountClaim(){return claim;},async discountClaims(){return claim?[claim]:[];},async promoCodes(){return [...codes];},
  async generateCodes(percent,count){const result=[];for(let i=0;i<count;i++){const id=generateCode(percent);codes.push({id,percent,year:2027,usedBy:''});result.push(id);}return result;},
@@ -55,3 +73,8 @@ export const api={
 function redeem(data,target){if(!data.promoCode)return;if(claim){if(claim.code!==data.promoCode||claim.target!==target)throw {code:'promo-bound'};return;}const code=codes.find(c=>c.id===normalizeCode(data.promoCode)&&!c.usedBy);if(!code)throw {code:'promo-invalid'};code.usedBy=base.id;claim={code:code.id,percent:code.percent,ownerId:base.id,name:base.firstName+' '+base.lastName,email:base.email,year:2027,target};}
 // Test-only hook: simulate a second administrator publishing while a form is open.
 window.__programmeTest={async concurrentEdit(id,changes){const before=sessions.find(s=>s.id===id)||demoSessions.find(s=>s.id===id);await api.publishSession(id,{...before,...changes},before?.revision||0);}};
+
+window.__contentTest={concurrentEdit(section,changes){
+ const doc=published[section];
+ return api.publishContent(section,{...contentValues(section,doc?.values),...changes},doc?.revision||0);
+}};

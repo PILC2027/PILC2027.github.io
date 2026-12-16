@@ -1,3 +1,4 @@
+import {contentValues,validateContent} from './site-content.js';
 import {generateCode, normalizeCode, validCode, DISCOUNTS} from './promo.js';
 import {automaticOffer,manualOffer} from './offers.js';
 import {sanitizeSession} from './programme-model.js';
@@ -8,6 +9,24 @@ import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot, collection, g
 import { firebaseConfig } from './config.js';
 const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getFirestore(app);
 export const api={
+ observeContent(cb,fail,includeHidden=false){
+   const ref=collection(db,'siteContent');
+   return onSnapshot(includeHidden?ref:query(ref,where('published','==',true)),snapshot=>{
+     cb(Object.fromEntries(snapshot.docs.map(d=>[d.id,d.data()])));
+   },fail);
+ },
+ async publishContent(section,values,expectedRevision=0){
+   const payload=contentValues(section,values);if(validateContent(section,payload))throw {code:'content-invalid'};
+   const ref=doc(db,'siteContent',section),published=section!=='announcement'||payload.enabled;
+   await runTransaction(db,async tx=>{
+     const snapshot=await tx.get(ref),stored=snapshot.exists()?snapshot.data():null,revision=stored?.revision||0;
+     if(revision!==expectedRevision)throw {code:'content-conflict'};
+     tx.set(doc(ref,'history',String(revision+1)),{values:contentValues(section,stored?.values),revision:revision+1,changedBy:auth.currentUser.uid,changedAt:serverTimestamp()});
+     tx.set(ref,{values:payload,published,revision:revision+1,updatedBy:auth.currentUser.uid,updatedAt:serverTimestamp()});
+   });
+   return {values:payload,published,revision:expectedRevision+1};
+ },
+ async contentHistory(section){return (await getDocs(collection(db,'siteContent',section,'history'))).docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.revision-a.revision);},
  async offers(all=false){const ref=collection(db,'offers');return (await getDocs(all?ref:query(ref,where('ownerId','==',auth.currentUser.uid)))).docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.sequence-a.sequence);},
  async createOffer(data){const ref=doc(collection(db,'offers')),counter=doc(db,'settings','offerSequence'),offer=manualOffer(data);await runTransaction(db,async tx=>{const s=await tx.get(counter),sequence=(s.data()?.value||0)+1;tx.set(ref,{...offer,ownerId:data.ownerId||'',sequence,status:'issued',createdBy:auth.currentUser.uid,createdAt:serverTimestamp(),statusUpdatedBy:auth.currentUser.uid,statusUpdatedAt:serverTimestamp()});tx.set(counter,{value:sequence,offerId:ref.id});});return ref.id;},
  offerStatus:(id,status)=>updateDoc(doc(db,'offers',id),{status,statusUpdatedBy:auth.currentUser.uid,statusUpdatedAt:serverTimestamp()}),

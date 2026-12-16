@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {before,after,test} from 'node:test';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
-import {doc,setDoc,getDoc,getDocs,collection,updateDoc,deleteDoc,serverTimestamp,Timestamp,writeBatch,runTransaction} from 'firebase/firestore';
+import {doc,setDoc,getDoc,getDocs,collection,query,where,updateDoc,deleteDoc,serverTimestamp,Timestamp,writeBatch,runTransaction} from 'firebase/firestore';
 let env;
 const data=(extra={})=>({firstName:'Ana',lastName:'Horvat',title:'',affiliation:'PAR',email:'person@example.com',requestedRole:'guest',role:'guest',status:'pending',attended:false,createdAt:serverTimestamp(),updatedAt:serverTimestamp(),...extra});
 const ctx=(uid,verified=false)=>env.authenticatedContext(uid,{email:'person@example.com',email_verified:verified});
@@ -229,4 +229,68 @@ test('a seeded programme item can capture its first revision and simple named gu
  await assertSucceeds(setDoc(doc(db,'presenters','simple-guest'),person));
  await assertFails(setDoc(doc(ctx('guest').firestore(),'presenters','simple-guest'),person));
  await assertFails(setDoc(doc(db,'presenters','bad-org'),{...person,organization:'x'.repeat(251)}));
+});
+
+import {contentValues} from '../src/site-content.js';
+
+function publishSection(db,section,values,revision=1,before=contentValues(section),uid='admin',published=section!=='announcement'||values.enabled){
+ const batch=writeBatch(db),ref=doc(db,'siteContent',section);
+ batch.set(doc(ref,'history',String(revision)),{values:before,revision,changedBy:uid,changedAt:serverTimestamp()});
+ batch.set(ref,{values,published,revision,updatedBy:uid,updatedAt:serverTimestamp()});
+ return batch.commit();
+}
+test('site content can be published by admins, read publicly, and restored with private immutable history',async()=>{
+ const db=ctx('admin').firestore(),visitor=env.unauthenticatedContext().firestore(),guest=ctx('guest').firestore();
+ const original=contentValues('hero'),next={...original,titleEn:'Welcome\nto PILC',titleHr:'Dobro došli'};
+ await assertSucceeds(getDoc(doc(db,'siteContent','hero')));
+ await assertFails(publishSection(guest,'hero',next,1,original,'guest'));
+ await assertFails(publishSection(visitor,'hero',next));
+ await assertSucceeds(publishSection(db,'hero',next));
+ await assertSucceeds(getDocs(query(collection(visitor,'siteContent'),where('published','==',true))));
+ await assertSucceeds(getDoc(doc(guest,'siteContent','hero')));
+ await assertFails(getDocs(collection(visitor,'siteContent','hero','history')));
+ await assertFails(getDoc(doc(guest,'siteContent','hero','history','1')));
+ const old=doc(db,'siteContent','hero','history','1');
+ const snapshot=await assertSucceeds(getDoc(old));
+ await assertFails(updateDoc(old,{values:next}));
+ await assertFails(deleteDoc(old));
+ await assertFails(deleteDoc(doc(db,'siteContent','hero')));
+ await assertFails(publishSection(db,'hero',original,1));
+ await assertFails(publishSection(db,'hero',original,3,next));
+ await assertFails(publishSection(db,'hero',original,2,original));
+ await assertSucceeds(publishSection(db,'hero',snapshot.data().values,2,next));
+});
+test('publishing site text requires a matching history write, valid section, schema and author',async()=>{
+ const db=ctx('admin').firestore(),values=contentValues('home');
+ await assertFails(setDoc(doc(db,'siteContent','home'),{values,published:true,revision:1,updatedBy:'admin',updatedAt:serverTimestamp()}));
+ await assertFails(setDoc(doc(db,'siteContent','home','history','1'),{values,revision:1,changedBy:'admin',changedAt:serverTimestamp()}));
+ await assertFails(publishSection(db,'billing',values,1,values));
+ await assertFails(publishSection(db,'home',values,1,values,'guest'));
+ await assertFails(publishSection(db,'home',{...values,iban:'not a content field'}));
+ await assertFails(publishSection(db,'home',{...values,titleEn:'  '}));
+ await assertFails(publishSection(db,'home',{...values,bodyHr:'x'.repeat(2001)}));
+ const {titleHr,...missing}=values;
+ await assertFails(publishSection(db,'home',missing));
+ await assertSucceeds(publishSection(db,'home',values));
+ await assertSucceeds(publishSection(db,'about',contentValues('about')));
+});
+test('contact links and bilingual homepage notices are validated in the database',async()=>{
+ const db=ctx('admin').firestore(),contact=contentValues('contact'),notice=contentValues('announcement');
+ await assertFails(publishSection(db,'contact',{...contact,email:'name@example.com?cc=another@example.com'}));
+ await assertFails(publishSection(db,'contact',{...contact,phone:'no phone'}));
+ await assertSucceeds(publishSection(db,'contact',contact));
+ await assertFails(publishSection(db,'announcement',{...notice,enabled:true,bodyEn:'Venue update'}));
+ await assertFails(publishSection(db,'announcement',{...notice,enabled:1}));
+ const active={...notice,enabled:true,bodyEn:'Venue update',bodyHr:'Promjena lokacije'};
+ await assertSucceeds(publishSection(db,'announcement',active));
+ const visitor=env.unauthenticatedContext().firestore();
+ await assertSucceeds(getDoc(doc(visitor,'siteContent','announcement')));
+ const hidden={...active,enabled:false};
+ await assertFails(publishSection(db,'announcement',hidden,2,active,'admin',true));
+ await assertSucceeds(publishSection(db,'announcement',hidden,2,active));
+ await assertFails(getDoc(doc(visitor,'siteContent','announcement')));
+ await assertFails(getDoc(doc(ctx('guest').firestore(),'siteContent','announcement')));
+ await assertSucceeds(getDoc(doc(db,'siteContent','announcement')));
+ await assertSucceeds(getDocs(query(collection(visitor,'siteContent'),where('published','==',true))));
+ await assertSucceeds(publishSection(db,'announcement',active,3,hidden));
 });

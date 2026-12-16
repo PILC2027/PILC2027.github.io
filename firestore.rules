@@ -31,6 +31,67 @@ service cloud.firestore {
       );
       allow delete: if false;
     }
+    function contentText(value,limit) {
+      return str(value,1,limit) && value.matches('(?s).*\\S.*');
+    }
+    function validContent(section,v) {
+      return v is map && (
+        (section == 'hero' && v.keys().hasOnly(['titleHr','titleEn','accentHr','accentEn','themesHr','themesEn','descriptionHr','descriptionEn','buttonHr','buttonEn'])
+          && contentText(v.titleHr,120) && contentText(v.titleEn,120)
+          && contentText(v.accentHr,100) && contentText(v.accentEn,100)
+          && contentText(v.themesHr,240) && contentText(v.themesEn,240)
+          && contentText(v.descriptionHr,600) && contentText(v.descriptionEn,600)
+          && contentText(v.buttonHr,60) && contentText(v.buttonEn,60))
+        || (section == 'home' && v.keys().hasOnly(['titleHr','titleEn','bodyHr','bodyEn','closingTitleHr','closingTitleEn'])
+          && contentText(v.titleHr,160) && contentText(v.titleEn,160)
+          && contentText(v.bodyHr,2000) && contentText(v.bodyEn,2000)
+          && contentText(v.closingTitleHr,160) && contentText(v.closingTitleEn,160))
+        || (section == 'about' && v.keys().hasOnly(['titleHr','titleEn','leadHr','leadEn','bodyHr','bodyEn','programmeHr','programmeEn'])
+          && contentText(v.titleHr,160) && contentText(v.titleEn,160)
+          && contentText(v.leadHr,1000) && contentText(v.leadEn,1000)
+          && contentText(v.bodyHr,3000) && contentText(v.bodyEn,3000)
+          && contentText(v.programmeHr,3000) && contentText(v.programmeEn,3000))
+        || (section == 'contact' && v.keys().hasOnly(['titleHr','titleEn','teamHr','teamEn','organizationHr','organizationEn','email','phone','address','cityHr','cityEn'])
+          && contentText(v.titleHr,160) && contentText(v.titleEn,160)
+          && contentText(v.teamHr,160) && contentText(v.teamEn,160)
+          && contentText(v.organizationHr,200) && contentText(v.organizationEn,200)
+          && str(v.email,5,254) && v.email.matches('^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+[.][A-Za-z]{2,}$')
+          && str(v.phone,5,40) && v.phone.matches('^[+0-9 ()-]*[0-9][+0-9 ()-]*$')
+          && contentText(v.address,250) && contentText(v.cityHr,200) && contentText(v.cityEn,200))
+        || (section == 'announcement' && v.keys().hasOnly(['enabled','titleHr','titleEn','bodyHr','bodyEn'])
+          && v.enabled is bool && str(v.titleHr,0,160) && str(v.titleEn,0,160)
+          && str(v.bodyHr,0,1500) && str(v.bodyEn,0,1500)
+          && (!v.enabled || (contentText(v.bodyHr,1500) && contentText(v.bodyEn,1500))))
+      );
+    }
+    function contentChange(section,d,previous) {
+      let history = /databases/$(database)/documents/siteContent/$(section)/history/$(string(previous + 1));
+      return d.keys().hasOnly(['values','published','revision','updatedAt','updatedBy'])
+        && d.published == (section != 'announcement' || d.values.enabled == true)
+        && d.revision is int && d.revision == previous + 1
+        && d.updatedBy == request.auth.uid && d.updatedAt == request.time
+        && validContent(section,d.values)
+        && !exists(history) && getAfter(history).data.changedAt == request.time
+        && (previous == 0 || getAfter(history).data.values == resource.data.values);
+    }
+    match /siteContent/{section} {
+      allow read: if resource.data.published == true || admin();
+      allow create: if admin() && contentChange(section,request.resource.data,0);
+      allow update: if admin() && contentChange(section,request.resource.data,resource.data.revision);
+      allow delete: if false;
+      match /history/{historyId} {
+        allow read: if admin();
+        allow create: if admin()
+          && request.resource.data.keys().hasOnly(['values','revision','changedBy','changedAt'])
+          && request.resource.data.revision is int && request.resource.data.revision > 0
+          && historyId == string(request.resource.data.revision)
+          && request.resource.data.changedAt == request.time && request.resource.data.changedBy == request.auth.uid
+          && getAfter(/databases/$(database)/documents/siteContent/$(section)).data.revision == request.resource.data.revision
+          && getAfter(/databases/$(database)/documents/siteContent/$(section)).data.updatedAt == request.time
+          && validContent(section,request.resource.data.values);
+        allow update, delete: if false;
+      }
+    }
     function programmeId(value) {
       return value is string && value.size() <= 150 && value.matches('^[A-Za-z0-9_-]+$');
     }

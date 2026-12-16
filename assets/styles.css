@@ -194,3 +194,38 @@ nav a[href="#academy"]{max-width:none;white-space:nowrap;line-height:1.4}
 @media(max-width:600px){.editor-workspace-heading{flex-direction:column;gap:16px}.editor-workspace-heading h2{font-size:23px}.editor-card-heading{padding:22px 20px}.editor-fieldset{margin:0 20px}.editor-fieldset .form-grid,.editor-language-grid,.editor-person-picker{grid-template-columns:1fr}.editor-actions{padding:20px;flex-direction:column}.editor-actions .btn{width:100%}.editor-preview-content{padding:22px 20px}.editor-schedule-list.panel{padding:18px}.editor-history-row{align-items:flex-start;flex-direction:column}.editor-history.panel{padding:20px}.editor-workspace-heading>.btn{width:100%}}
 .session-people>div>.muted{display:block}
 html[data-theme=dark] .editor-session-row .danger,html[data-theme=dark] .editor-person-row .danger{color:#ffb4a5}
+
+/* Bilingual site editor and public homepage notice */
+.content-editor-layout{display:grid;grid-template-columns:minmax(235px,27%) minmax(0,1fr);align-items:start;gap:26px}
+.content-section-menu.panel{display:grid;gap:7px;margin:0;padding:20px;border-radius:22px;box-shadow:var(--shadow)}
+.content-section-menu h3{margin:3px 8px 12px;font-size:15px}
+.content-section-menu button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;border:1px solid transparent;border-radius:12px;padding:13px 15px;background:var(--surface);color:var(--text);font-size:12px;font-weight:600;text-align:left}
+.content-section-menu button:hover{border-color:var(--gold)}
+.content-section-menu button.selected{background:var(--navy);color:#fff}
+.content-section-menu button span{font-size:17px;line-height:1}
+.content-section-menu button.selected span{color:var(--gold)}
+.content-section-menu .editor-hint{margin:10px 8px 3px}
+.content-editor-fields.form-grid{padding:25px 28px 6px;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}
+.content-editor-fields .field{margin-bottom:20px;min-width:0}
+.content-editor-fields .full{grid-column:1/-1}
+.content-editor-fields input:not([type=checkbox]),.content-editor-fields textarea{width:100%;min-width:0;max-width:100%;border-radius:11px;background:var(--bg)}
+.content-editor-fields textarea{resize:vertical;min-height:80px}
+.content-editor-fields .check-label{margin:0 0 20px;gap:12px;border-radius:11px;padding:14px;background:var(--soft);font-weight:600}
+.content-editor-fields input[type=checkbox]{accent-color:var(--navy);width:18px;height:18px;flex-shrink:0}
+.content-history-toolbar{margin:18px 0;display:flex;justify-content:flex-end}
+#content-preview :is(h3,p,strong){white-space:pre-line}
+#content-preview,#content-form,#content-history{scroll-margin-top:110px}
+#content-preview:focus,#content-form:focus{outline:none}
+.content-hero-preview{padding:22px 18px;margin-top:12px;border-radius:12px;color:white;background:linear-gradient(110deg,#061a39eb,#061a39a3),url('./venue-hero.png') center / cover}
+#content-preview .content-hero-preview h3{margin:0;font-size:clamp(18px,1.8vw,25px);letter-spacing:-.03em;line-height:1.15;color:white}
+.content-hero-preview em{color:var(--gold);font-style:normal}
+.content-button-preview{display:inline-block;margin-top:12px;background:var(--gold);color:var(--navy);border-radius:7px;padding:8px 12px;font-size:11px;font-weight:650;max-width:100%}
+.homepage-notice{display:flex;align-items:flex-start;gap:18px;background:var(--soft);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:16px;padding:22px 26px;margin:24px auto;overflow-wrap:anywhere}
+.homepage-notice .card-icon{margin:0;flex-shrink:0;background:var(--card)}
+.homepage-notice h2{font-size:18px;margin:0 0 5px}
+.homepage-notice p{margin:0}
+.hero-copy,.contact-panel,.page-heading,.closing-banner,.two-column>div,footer{overflow-wrap:anywhere;min-width:0}
+.home-hero .hero-copy .btn{max-width:100%;white-space:normal}
+.home-hero .hero-themes{max-width:600px}
+@media(max-width:900px){.content-editor-layout{grid-template-columns:minmax(0,1fr);gap:18px}.content-section-menu.panel{grid-template-columns:repeat(2,minmax(0,1fr))}.content-section-menu h3,.content-section-menu .editor-hint{grid-column:1/-1}}
+@media(max-width:600px){.content-section-menu.panel{padding:16px;grid-template-columns:minmax(0,1fr)}.content-section-menu button{padding:11px 13px}.content-editor-fields.form-grid{grid-template-columns:minmax(0,1fr);padding:20px 20px 0}.content-history-toolbar .btn{width:100%}.homepage-notice{padding:18px;gap:12px}.homepage-notice .card-icon{width:34px;height:34px}}
