@@ -1,3 +1,5 @@
+import {sanitizeSession} from '../src/programme-model.js';
+import {demoSessions} from '../src/content.js';
 import {automaticOffer,manualOffer} from '../src/offers.js';
 import {generateCode,normalizeCode} from '../src/promo.js';
 const scenario=new URLSearchParams(location.search).get('test')||'signedout';
@@ -8,6 +10,9 @@ let offers=[];
 const offerTime=()=>({seconds:Math.floor(Date.now()/1000)});
 function autoOffer(target,data){const id=target+'_'+base.id;if(!offers.some(o=>o.id===id))offers.push({...automaticOffer(target,data,claim),id,ownerId:base.id,sequence:offers.length+1,status:'issued',createdAt:offerTime()});}
 let sessions=[],presenters=[],submissions=[],submission=null,settings=null;
+let programmeCallback,sessionCounter=0;
+const history=new Map();
+const programmeNotify=()=>programmeCallback?.({sessions:structuredClone(sessions),presenters:structuredClone(presenters)});
 let users=[base,{...base,id:'pending-person',firstName:'Ana',lastName:'Horvat',role:'guest',requestedRole:'presenter',status:'pending',email:'ana@example.com'}];
 let saved=JSON.parse(localStorage.getItem('mock-saved')||'[]'),reads=[],notices=[],noticeCallback;
 const notify=()=>noticeCallback?.(notices.filter(n=>['all','role:'+profile.role,'user:'+profile.id].includes(n.audience)));
@@ -28,11 +33,25 @@ export const api={
  async completeProfile(data){profile={...base,...data,status:'pending'};profileCallback(profile);},
  async reset(){},async refresh(){return user;},async logout(){user=null;authCallback(null);},
  async saveProfile(data){profile={...profile,...data};profileCallback(profile);},
- async sessions(){return [...sessions];},async addSession(data){sessions.push({...data,id:'session-'+sessions.length});},async editSession(id,data){if(sessions.some(s=>s.id===id))sessions=sessions.map(s=>s.id===id?{...s,...data}:s);else sessions.push({id,...data});},async removeSession(id){sessions=sessions.filter(s=>s.id!==id);},
- async presenters(){return [...presenters];},async addPresenter(data){presenters.push({...data,id:'presenter-'+presenters.length});},async editPresenter(id,data){presenters=presenters.map(p=>p.id===id?{...p,...data}:p);},async removePresenter(id){presenters=presenters.filter(p=>p.id!==id);},
+ observeProgramme(cb){programmeCallback=cb;setTimeout(programmeNotify,0);return ()=>{programmeCallback=null;};},
+ async publishSession(id,data,expectedRevision=0){
+  if(!user||profile.role!=='admin')throw {code:'permission-denied'};
+  id=id||'session-'+sessionCounter++;
+  const current=sessions.find(s=>s.id===id);
+  if((current?.revision||0)!==expectedRevision)throw {code:'programme-conflict'};
+  const before=current||demoSessions.find(s=>s.id===id),revision=expectedRevision+1;
+  if(before){const rows=history.get(id)||[];rows.unshift({id:String(revision),data:sanitizeSession(before),revision,changedAt:offerTime(),changedBy:user.uid});history.set(id,rows);}
+  const next={id,...sanitizeSession(data),revision,updatedAt:offerTime(),updatedBy:user.uid};
+  sessions=current?sessions.map(s=>s.id===id?next:s):[...sessions,next];programmeNotify();return id;
+ },
+ async sessionHistory(id){return structuredClone(history.get(id)||[]);},
+ async sessions(){return structuredClone(sessions);},async addSession(data){return api.publishSession(null,data);},async editSession(id,data){return api.publishSession(id,data,sessions.find(s=>s.id===id)?.revision||0);},async removeSession(id){sessions=sessions.filter(s=>s.id!==id);programmeNotify();},
+ async presenters(){return structuredClone(presenters);},async addPresenter(data){const id='presenter-'+presenters.length;presenters.push({...data,id});programmeNotify();return id;},async editPresenter(id,data){presenters=presenters.map(p=>p.id===id?{...p,...data}:p);programmeNotify();},async removePresenter(id){presenters=presenters.filter(p=>p.id!==id);programmeNotify();},
  async users(){return [...users];},async updateUser(uid,data){users=users.map(u=>u.id===uid?{...u,...data}:u);},
  async submissions(){return [...submissions];},async submission(){return submission;},async submit(data){redeem(data,'submissions');autoOffer('submissions',data);submission={...data,id:base.id,status:'submitted'};submissions=[submission];},async review(){},async reviewFee(id,feeStatus){submissions=submissions.map(s=>s.id===id?{...s,feeStatus}:s);submission=submissions.find(s=>s.id===base.id);},
  async certificateSettings(){return settings;},async saveCertificate(data){settings=data;}
 };
 
 function redeem(data,target){if(!data.promoCode)return;if(claim){if(claim.code!==data.promoCode||claim.target!==target)throw {code:'promo-bound'};return;}const code=codes.find(c=>c.id===normalizeCode(data.promoCode)&&!c.usedBy);if(!code)throw {code:'promo-invalid'};code.usedBy=base.id;claim={code:code.id,percent:code.percent,ownerId:base.id,name:base.firstName+' '+base.lastName,email:base.email,year:2027,target};}
+// Test-only hook: simulate a second administrator publishing while a form is open.
+window.__programmeTest={async concurrentEdit(id,changes){const before=sessions.find(s=>s.id===id)||demoSessions.find(s=>s.id===id);await api.publishSession(id,{...before,...changes},before?.revision||0);}};

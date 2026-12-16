@@ -1,5 +1,7 @@
 import {generateCode, normalizeCode, validCode, DISCOUNTS} from './promo.js';
 import {automaticOffer,manualOffer} from './offers.js';
+import {sanitizeSession} from './programme-model.js';
+import {demoSessions} from './content.js';
 import { initializeApp } from 'firebase/app';
 import { getAuth, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, signOut, setPersistence, browserLocalPersistence, browserSessionPersistence, reload } from 'firebase/auth';
 import { getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot, collection, getDocs, addDoc, deleteDoc, serverTimestamp, query, where, writeBatch, runTransaction } from 'firebase/firestore';
@@ -54,6 +56,29 @@ export const api={
   logout: ()=>signOut(auth),
   saveProfile: data=>updateDoc(doc(db,'users',auth.currentUser.uid),{...data,updatedAt:serverTimestamp()}),
   async sessions(){return (await getDocs(collection(db,'sessions'))).docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.day+a.time).localeCompare(b.day+b.time));},
+  observeProgramme(cb,fail){
+    const sessions=onSnapshot(collection(db,'sessions'),snapshot=>cb({sessions:snapshot.docs.map(d=>({id:d.id,...d.data()}))}),fail);
+    const presenters=onSnapshot(collection(db,'presenters'),snapshot=>cb({presenters:snapshot.docs.map(d=>({id:d.id,...d.data()}))}),fail);
+    return ()=>{sessions();presenters();};
+  },
+  async publishSession(id,data,expectedRevision=0){
+    const ref=id?doc(db,'sessions',id):doc(collection(db,'sessions'));
+    const payload=sanitizeSession(data);
+    await runTransaction(db,async tx=>{
+      const current=await tx.get(ref),stored=current.exists()?current.data():null;
+      const revision=stored?.revision||0;
+      if(revision!==expectedRevision)throw {code:'programme-conflict'};
+      const seed=demoSessions.find(s=>s.id===ref.id);
+      const before=stored?{...seed,...stored}:seed;
+      if(before)tx.set(doc(ref,'history',String(revision+1)),{
+        data:sanitizeSession(before),revision:revision+1,
+        changedAt:serverTimestamp(),changedBy:auth.currentUser.uid
+      });
+      tx.set(ref,{...payload,revision:revision+1,updatedAt:serverTimestamp(),updatedBy:auth.currentUser.uid});
+    });
+    return ref.id;
+  },
+  async sessionHistory(id){return (await getDocs(collection(db,'sessions',id,'history'))).docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.revision-a.revision);},
   addSession: data=>addDoc(collection(db,'sessions'),data),
   editSession: (id,data)=>setDoc(doc(db,'sessions',id),data),
   removeSession: id=>deleteDoc(doc(db,'sessions',id)),

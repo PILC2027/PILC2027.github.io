@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 import {before,after,test} from 'node:test';
 import {initializeTestEnvironment,assertSucceeds,assertFails} from '@firebase/rules-unit-testing';
-import {doc,setDoc,getDoc,getDocs,collection,updateDoc,serverTimestamp,Timestamp,writeBatch,runTransaction} from 'firebase/firestore';
+import {doc,setDoc,getDoc,getDocs,collection,updateDoc,deleteDoc,serverTimestamp,Timestamp,writeBatch,runTransaction} from 'firebase/firestore';
 let env;
 const data=(extra={})=>({firstName:'Ana',lastName:'Horvat',title:'',affiliation:'PAR',email:'person@example.com',requestedRole:'guest',role:'guest',status:'pending',attended:false,createdAt:serverTimestamp(),updatedAt:serverTimestamp(),...extra});
 const ctx=(uid,verified=false)=>env.authenticatedContext(uid,{email:'person@example.com',email_verified:verified});
@@ -175,4 +175,58 @@ test('automatic author offer uses approved package and no additional VAT',async(
  const uid='offer-author';await env.withSecurityRulesDisabled(c=>setDoc(doc(c.firestore(),'users',uid),data({role:'presenter',status:'approved'})));
  const r={title:'Leadership',authors:'Ana Horvat',abstract:'word '.repeat(210).trim(),paperUrl:'',ownerId:uid,status:'submitted',updatedAt:serverTimestamp(),promoCode:'',feeStatus:'pending',registration:{...billing,contactEmail:'person@example.com',phone:'123',registrationType:'three',keywords:'one,two,three',termsAccepted:true,paperCategory:'original',jelCodes:'M12,O15'}};
  await assertSucceeds(offerBatch(ctx(uid).firestore(),'submissions_'+uid,{...automaticOffer('submissions',r,null),ownerId:uid},r));
+});
+
+
+test('expanded programme editor validates panelists and keeps revision history private and immutable',async()=>{
+ const db=ctx('admin').firestore(),id='editor-session';
+ const content={day:'18',time:'11:00',end:'11:35',titleEn:'Leadership',titleHr:'Liderstvo',room:'Hall A',type:'Panel',descriptionEn:'A panel description',descriptionHr:'Opis panela',noteEn:'',noteHr:'',groupIndex:0,speakersTbc:false,presenterIds:['panelist-one','panelist-two'],moderatorId:'moderator-one',status:'published'};
+ const row={...content,revision:1,updatedBy:'admin',updatedAt:serverTimestamp()};
+ for(const c of [env.unauthenticatedContext(),ctx('guest'),ctx('presenter')])await assertFails(setDoc(doc(c.firestore(),'sessions',id),row));
+ await assertSucceeds(setDoc(doc(db,'sessions',id),row));
+ await assertSucceeds(setDoc(doc(db,'sessions','editor-twenty'),{...row,presenterIds:Array.from({length:20},(_,i)=>'person-'+i)}));
+ const anon=env.unauthenticatedContext().firestore();
+ await assertSucceeds(getDoc(doc(anon,'sessions',id)));
+ // New edits cannot overwrite an intervening revision or bypass its revision stamp.
+ await assertFails(setDoc(doc(db,'sessions',id),row));
+ await assertFails(setDoc(doc(db,'sessions',id),content));
+ const batch=writeBatch(db);
+ batch.set(doc(db,'sessions',id),{...row,titleHr:'Nova verzija',status:'hidden',revision:2});
+ batch.set(doc(db,'sessions',id,'history','2'),{data:content,revision:2,changedBy:'admin',changedAt:serverTimestamp()});
+ await assertSucceeds(batch.commit());
+ await assertSucceeds(getDocs(collection(db,'sessions',id,'history')));
+ for(const c of [env.unauthenticatedContext(),ctx('guest'),ctx('presenter')]){
+  await assertFails(getDoc(doc(c.firestore(),'sessions',id,'history','2')));
+  await assertFails(getDocs(collection(c.firestore(),'sessions',id,'history')));
+ }
+ await assertFails(updateDoc(doc(db,'sessions',id,'history','2'),{changedBy:'guest'}));
+ await assertFails(deleteDoc(doc(db,'sessions',id,'history','2')));
+ await assertFails(deleteDoc(doc(db,'sessions',id)));
+ // A history write must accompany the corresponding published revision.
+ await assertFails(setDoc(doc(db,'sessions',id,'history','3'),{data:content,revision:3,changedBy:'admin',changedAt:serverTimestamp()}));
+ for(const extra of [
+  {descriptionHr:'x'.repeat(3001)}, {groupIndex:5}, {groupIndex:'1'}, {speakersTbc:'true'},
+  {status:'draft'}, {presenterIds:'person'}, {presenterIds:['one','one']},
+  {presenterIds:[23]}, {presenterIds:['../bad']}, {presenterIds:Array.from({length:21},(_,i)=>'person-'+i)},
+  {presenterIds:[...Array.from({length:19},(_,i)=>'person-'+i),99]}, {moderatorId:'../bad'}, {privateNotes:'secret'}
+ ])await assertFails(setDoc(doc(db,'sessions','editor-invalid'),{...row,...extra}));
+ await assertFails(setDoc(doc(db,'sessions','editor-invalid'),{...row,updatedBy:'guest'}));
+ await assertFails(setDoc(doc(db,'sessions','editor-invalid'),{...row,revision:2}));
+ await assertFails(setDoc(doc(db,'sessions','editor-invalid'),{...row,updatedAt:Timestamp.fromMillis(0)}));
+ const restore=writeBatch(db);
+ restore.set(doc(db,'sessions',id),{...row,revision:3});
+ restore.set(doc(db,'sessions',id,'history','3'),{data:{...content,titleHr:'Nova verzija',status:'hidden'},revision:3,changedBy:'admin',changedAt:serverTimestamp()});
+ await assertSucceeds(restore.commit());
+});
+
+test('a seeded programme item can capture its first revision and simple named guests need no biography',async()=>{
+ const db=ctx('admin').firestore(),content={day:'20',time:'12:50',end:'13:00',titleEn:'Closing',titleHr:'Zatvaranje',room:'',type:'Closing'};
+ const batch=writeBatch(db),id='programme-first-edit';
+ batch.set(doc(db,'sessions',id),{...content,titleHr:'Novo zatvaranje',revision:1,updatedAt:serverTimestamp(),updatedBy:'admin'});
+ batch.set(doc(db,'sessions',id,'history','1'),{data:content,revision:1,changedAt:serverTimestamp(),changedBy:'admin'});
+ await assertSucceeds(batch.commit());
+ const person={name:'Ana Horvat',organization:'Veleučilište PAR',titleEn:'',titleHr:'',bioEn:'',bioHr:'',photo:''};
+ await assertSucceeds(setDoc(doc(db,'presenters','simple-guest'),person));
+ await assertFails(setDoc(doc(ctx('guest').firestore(),'presenters','simple-guest'),person));
+ await assertFails(setDoc(doc(db,'presenters','bad-org'),{...person,organization:'x'.repeat(251)}));
 });

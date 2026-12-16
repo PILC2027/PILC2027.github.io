@@ -5,6 +5,7 @@ import path from 'node:path';
 let bundle;
 test.beforeAll(async()=>{const r=await build({entryPoints:['src/app.js'],bundle:true,write:false,format:'esm',plugins:[{name:'test-api',setup(b){b.onResolve({filter:/^\.\/api\.js$/},()=>({path:path.resolve('tests/mock-api.js')}));}}]});bundle=r.outputFiles[0].text;await mkdir('tests/generated',{recursive:true});});
 async function open(page,scenario='signedout',hash=''){if(!hash&&['signedout','pending'].includes(scenario))hash='#login';await page.route('**/assets/app.js',r=>r.fulfill({contentType:'text/javascript',body:bundle}));await page.goto('/?test='+scenario+hash);await expect(page.locator('.boot')).toHaveCount(0);}
+async function publishEditor(page,kind='session'){await page.locator('#'+kind+'-form button[type=submit]').click();await page.locator('[data-action=publish-'+kind+']').click();await expect(page.locator('[data-action=publish-'+kind+']')).toHaveCount(0);}
 test('sign in, registration, reset, language and colour theme',async({page})=>{
  await open(page);await expect(page.getByRole('heading',{name:'Log in to PILC 2027'})).toBeVisible();
  await page.locator('[data-action=theme]').click();await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
@@ -23,8 +24,8 @@ test('profile changes update badge, certificate is locked, PDF handles Croatian 
 test('presenter can submit a PDF link and update metadata',async({page})=>{await open(page,'presenter','#papers');await fillRegistration(page);await page.getByLabel('Paper title').fill('Leadership research');await page.getByLabel('Abstract').fill(('Research into future leadership. '+ 'research '.repeat(210)).trim());await page.getByLabel('Optional link to your manuscript').fill('https://example.com/paper.pdf');await page.getByRole('button',{name:'Submit paper',exact:true}).click();await expect(page.getByRole('button',{name:'Resubmit paper'})).toBeVisible();});
 test('admin approves users and can add, edit and delete programme and presenters',async({page})=>{
  await open(page,'admin','#admin');await page.getByRole('button',{name:'Approve',exact:true}).click();await expect(page.locator('tr').filter({hasText:'Ana Horvat'}).locator('.pill')).toHaveText('Approved');await expect(page.locator('tr').filter({hasText:'Ana Horvat'}).locator('select')).toHaveValue('presenter');
- await page.locator('[data-admin-tab=programme]').click();await page.getByLabel('Title · English').fill('New session');await page.getByLabel('Title · Croatian').fill('Nova sesija');await page.getByLabel('Format (EN / HR)').fill('Panel');await page.getByLabel(/^Start/).fill('09:00');await page.getByLabel(/^End/).fill('10:00');await page.getByLabel('Room (EN / HR)').fill('A');await page.getByRole('button',{name:'Save session'}).click();await expect(page.locator('.admin-item h3').filter({hasText:'New session'})).toHaveCount(1);await page.locator('.admin-item').filter({hasText:'New session'}).getByRole('button',{name:'Edit',exact:true}).click();await page.getByLabel('Title · English').fill('Edited session');await page.getByRole('button',{name:'Save session'}).click();await expect(page.locator('.admin-item h3').filter({hasText:'Edited session'})).toHaveCount(1);page.on('dialog',d=>d.accept());await page.locator('.admin-item').filter({hasText:'Edited session'}).getByRole('button',{name:'Delete',exact:true}).click();await expect(page.locator('.admin-item').filter({hasText:'Edited session'})).toHaveCount(0);
- await page.locator('[data-admin-tab=presenters]').click();await page.getByLabel('Full name').fill('Demo Presenter');await page.getByLabel('Role / topic · English').fill('Leadership');await page.getByLabel('Role / topic · Croatian').fill('Liderstvo');await page.getByLabel('Biography · English').fill('A demo biography.');await page.getByLabel('Biography · Croatian').fill('Ogledna biografija.');await page.getByRole('button',{name:'Save presenter'}).click();await expect(page.locator('.admin-item h3')).toHaveText('Demo Presenter');await page.getByRole('button',{name:'Edit',exact:true}).click();await page.getByLabel('Full name').fill('Updated Presenter');await page.getByRole('button',{name:'Save presenter'}).click();await expect(page.locator('.admin-item h3')).toHaveText('Updated Presenter');await page.getByRole('button',{name:'Delete',exact:true}).click();await expect(page.locator('.admin-item')).toHaveCount(0);
+ await page.locator('[data-admin-tab=programme]').click();await page.getByLabel('Title · English').fill('New session');await page.getByLabel('Title · Croatian').fill('Nova sesija');await page.getByLabel('Format (EN / HR)').fill('Panel');await page.getByLabel(/^Start/).fill('09:00');await page.getByLabel(/^End/).fill('10:00');await page.getByLabel('Room (EN / HR)').fill('A');await publishEditor(page);await expect(page.locator('.admin-item h3').filter({hasText:'New session'})).toHaveCount(1);await page.locator('.admin-item').filter({hasText:'New session'}).getByRole('button',{name:'Edit',exact:true}).click();await page.getByLabel('Title · English').fill('Edited session');await publishEditor(page);await expect(page.locator('.admin-item h3').filter({hasText:'Edited session'})).toHaveCount(1);page.on('dialog',d=>d.accept());await page.locator('.admin-item').filter({hasText:'Edited session'}).locator('[data-action=delete-session]').click();await expect(page.locator('.admin-item').filter({hasText:'Edited session'})).toContainText('Hidden');
+ await page.locator('[data-admin-tab=presenters]').click();await page.getByLabel('Full name').fill('Demo Presenter');await page.getByLabel('Role / topic · English').fill('Leadership');await page.getByLabel('Role / topic · Croatian').fill('Liderstvo');await page.getByLabel('Biography · English').fill('A demo biography.');await page.getByLabel('Biography · Croatian').fill('Ogledna biografija.');await publishEditor(page,'presenter');await expect(page.locator('.admin-item h3')).toHaveText('Demo Presenter');await page.getByRole('button',{name:'Edit',exact:true}).click();await page.getByLabel('Full name').fill('Updated Presenter');await publishEditor(page,'presenter');await expect(page.locator('.admin-item h3')).toHaveText('Updated Presenter');await page.getByRole('button',{name:'Delete',exact:true}).click();await expect(page.locator('.admin-item')).toHaveCount(0);
 });
 test('responsive pages fit desktop and mobile in both languages and themes',async({page})=>{
  await open(page,'admin');
@@ -42,8 +43,8 @@ test('five-day programme supports unscheduled academy edits and calendar placeho
  expect(new URL(await link.getAttribute('href')).searchParams.get('dates')).toBe('20270316/20270317');
  await page.locator('.session').first().getByRole('button',{name:'Edit session'}).click();
  await page.getByLabel('Title · English').fill('Updated academy registration');
- await page.locator('#session-form').getByRole('button',{name:'Save session'}).click();
- await expect(page.getByRole('status')).toContainText('Session saved');
+ await publishEditor(page);
+ await expect(page.getByRole('status')).toContainText(/published|saved/i);
 });
 
 async function fillRegistration(page){
@@ -231,4 +232,63 @@ test('December timetable matches full home schedule, conference and academy in b
  const evening=page.locator('.schedule .session').last();await expect(evening).toContainText('20:00');const url=new URL(await evening.getByRole('link',{name:/Google Calendar/}).getAttribute('href'));expect(url.searchParams.get('dates')).toBe('20270318/20270319');expect(url.searchParams.get('details')).toContain('20:00');
  await page.locator('[data-day="20"]').click();expect(await page.locator('.schedule .session-time').allTextContents()).toEqual(['10:0010:15','10:1510:35','10:3511:10','11:1011:30','11:3013:00','12:5013:00']);
  await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:'tests/generated/programme-december-mobile.png',fullPage:true,animations:'disabled'});
+});
+
+test('programme editor links people, publishes both languages everywhere and restores hidden seed items',async({page})=>{
+ test.setTimeout(90000);
+ const errors=[];page.on('pageerror',err=>errors.push(err.message));page.on('dialog',d=>d.accept());
+ await open(page,'admin','#admin');
+ await page.locator('[data-admin-tab=presenters]').click();
+ await page.getByLabel('Full name').fill('Ana Horvat');await page.getByLabel('Organisation').fill('Veleučilište PAR');
+ await publishEditor(page,'presenter');
+ await page.getByLabel('Full name').fill('Marko Marić');await page.getByLabel('Organisation').fill('PAR d.o.o.');
+ await publishEditor(page,'presenter');
+ await page.locator('[data-admin-tab=programme]').click();
+ await page.locator('[data-programme-day="18"]').click();
+ const id='programme-20261203-18-03';
+ await page.locator(`[data-action=edit-session][data-id="${id}"]`).click();
+ await page.getByLabel('Title · Croatian').fill('Liderstvo i suradnja');
+ await page.getByLabel('Start',{exact:false}).fill('11:05');await page.getByLabel('End',{exact:false}).fill('11:40');
+ await page.getByLabel('Description · Croatian').fill('Razgovor s našim gostima.');await page.getByLabel('Description · English').fill('A discussion with our guests.');
+ await page.getByLabel('Room (EN / HR)').fill('Main hall / Glavna dvorana');
+ await page.getByLabel('Moderator',{exact:true}).selectOption('presenter-1');
+ await page.locator('input[name=presenterIds][value="presenter-0"]').check();
+ await page.locator('input[name=speakersTbc]').uncheck();
+ await page.setViewportSize({width:1440,height:1000});await page.screenshot({path:'tests/generated/programme-editor-desktop.png',fullPage:true,animations:'disabled'});
+ await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.screenshot({path:'tests/generated/programme-editor-mobile.png',fullPage:true,animations:'disabled'});
+ await page.locator('#session-form button[type=submit]').click();await expect(page.locator('#programme-preview')).toContainText('Ana Horvat');await expect(page.locator('#programme-preview')).toContainText('Liderstvo i suradnja');
+ await page.locator('[data-action=theme]').click();await page.screenshot({path:'tests/generated/programme-preview-dark-mobile.png',fullPage:true,animations:'disabled'});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.locator('[data-action=publish-session]').click();await expect(page.locator('[data-action=publish-session]')).toHaveCount(0);
+ await page.setViewportSize({width:1440,height:1000});await page.locator('[data-action=theme]').click();
+ for(const language of ['en','hr']){
+  if(language==='hr')await page.getByLabel('Switch to Croatian').click();
+  for(const route of ['programme','home','academy']){
+   await page.evaluate(r=>{location.hash=r;},route);await page.locator('[data-day="18"]').click();
+   const session=page.locator('.schedule .session').filter({has:page.getByRole('heading',{name:language==='hr'?'Liderstvo i suradnja':'I. LEADERSHIP & PEOPLE',exact:true})});
+   await expect(session).toHaveCount(1);await expect(session).toContainText('11:05');await expect(session).toContainText('11:40');await expect(session).toContainText('Ana Horvat');await expect(session).toContainText('Marko Marić');await expect(session).toContainText('Veleučilište PAR');await expect(session).not.toContainText('TBC');
+   await expect(session).toContainText(language==='hr'?'Razgovor s našim gostima.':'A discussion with our guests.');
+  }
+ }
+ await page.getByLabel('Switch to English').click();await page.evaluate(()=>{location.hash='admin';});await page.locator('[data-admin-tab=programme]').click();
+ await page.locator(`[data-action=delete-session][data-id="${id}"]`).click();
+ await expect(page.locator('.editor-session-row').filter({has:page.locator(`[data-action=edit-session][data-id="${id}"]`)})).toContainText('Hidden');
+ await page.evaluate(()=>{location.hash='programme';});await page.locator('[data-day="18"]').click();await expect(page.locator('.schedule .session h3').filter({hasText:'I. LEADERSHIP & PEOPLE'})).toHaveCount(0);
+ await page.evaluate(()=>{location.hash='admin';});await page.locator(`[data-action=session-history][data-id="${id}"]`).click();
+ await expect(page.locator('#programme-history .editor-history-row')).toHaveCount(2);
+ await page.locator('[data-action=restore-session][data-history-id="2"]').click();await expect(page.locator('#programme-preview')).toContainText('Liderstvo i suradnja');await page.locator('[data-action=publish-session]').click();await expect(page.locator('[data-action=publish-session]')).toHaveCount(0);
+ await page.locator('[data-action=logout]').click();await page.evaluate(()=>{location.hash='programme';});await page.locator('[data-day="18"]').click();await expect(page.locator('.schedule .session').filter({hasText:'Ana Horvat'})).toContainText('11:05');await expect(page.locator('[data-action=edit-session]')).toHaveCount(0);
+ expect(errors).toEqual([]);
+});
+
+test('programme preview validates time, preserves edits, escapes text and blocks stale publishes',async({page})=>{
+ await open(page,'admin','#admin');await page.locator('[data-admin-tab=programme]').click();
+ const id='programme-20261203-18-03';await page.locator(`[data-action=edit-session][data-id="${id}"]`).click();
+ await page.getByLabel('Start',{exact:false}).fill('12:00');await page.getByLabel('End',{exact:false}).fill('11:00');await page.locator('#session-form button[type=submit]').click();await expect(page.locator('#session-form .form-message')).toContainText('End time must be after');
+ await page.getByLabel('End',{exact:false}).fill('12:30');await page.getByLabel('Title · Croatian').fill('<img src=x onerror=alert(1)>');
+ await page.locator('#session-form button[type=submit]').click();await expect(page.locator('#programme-preview')).toContainText('<img src=x onerror=alert(1)>');await expect(page.locator('#programme-preview img')).toHaveCount(0);
+ await page.locator('[data-action=back-session-preview]').click();await expect(page.getByLabel('Title · Croatian')).toHaveValue('<img src=x onerror=alert(1)>');await expect(page.getByLabel('Start',{exact:false})).toHaveValue('12:00');
+ await page.evaluate(id=>window.__programmeTest.concurrentEdit(id,{titleEn:'Another administrator’s change'}),id);
+ await page.locator('#session-form button[type=submit]').click();await page.locator('[data-action=publish-session]').click();await expect(page.getByRole('status')).toContainText('Another administrator changed');await expect(page.locator('#programme-preview')).toBeVisible();
+ await page.evaluate(()=>{location.hash='programme';});await page.locator('[data-day="18"]').click();await expect(page.locator('.schedule')).toContainText('Another administrator’s change');await expect(page.locator('.schedule')).not.toContainText('<img src=x');
 });
