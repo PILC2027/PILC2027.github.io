@@ -4,6 +4,8 @@ export const ISSUERS = {
   authors: {name:'Veleučilište PAR', oib:'89694105768', iban:'HR5623600001102314249', address:'Trg Riječke rezolucije 4, 51000 Rijeka', bic:'ZABAHR2X', email:'conference@par.hr'},
   guests: {name:'PAR d.o.o.', oib:'50876356002', iban:'HR7023600001101958686', address:'Trg Riječke rezolucije 4, 51000 Rijeka', bic:'ZABAHR2X', email:'conference@par.hr'}
 };
+// Keep the stored issuer snapshot compatible with existing offers and Firestore rules.
+export const issuerBankName = issuer => issuer.bic === 'ZABAHR2X' ? 'Zagrebačka banka d.d.' : '';
 export const offerNumber = o => `PON-2027-${String(o.sequence).padStart(5,'0')}`;
 export const money = cents => new Intl.NumberFormat('hr-HR',{style:'currency',currency:'EUR'}).format(cents/100);
 export function calculateOffer(items, percent, taxRate) {

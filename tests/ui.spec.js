@@ -191,6 +191,22 @@ test('published panels and public fees are bilingual and do not gate browsing',a
  await page.locator('.fee-card').first().getByRole('button').click();await expect(page.locator('#auth-form')).toBeVisible();
 });
 
+test('public payment details use the correct recipient and bank on both registration tabs',async({page})=>{
+ await open(page,'signedout','#papers');
+ const details=page.locator('.payment-details');
+ for(const [language,width] of [['en',1440],['hr',360]]){
+  await page.setViewportSize({width,height:900});
+  if(language==='hr')await page.getByLabel('Switch to Croatian').click();
+  for(const [tab,name,iban] of [['guest','PAR d.o.o.','HR7023600001101958686'],['authors','Veleučilište PAR','HR5623600001102314249']]){
+   await page.locator(`[data-action=registration-${tab}]`).click();
+   await expect(details.locator('strong')).toHaveText(name);
+   await expect(details.locator('dt')).toHaveText([language==='hr'?'Naziv banke':'Bank name','SWIFT/BIC','IBAN']);
+   await expect(details.locator('dd')).toHaveText(['Zagrebačka banka d.d.','ZABAHR2X',iban]);
+   expect(await details.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+   if(tab==='authors')await details.screenshot({path:`tests/generated/payment-${language}.png`,animations:'disabled'});
+  }
+ }
+});
 test('automatic offer is available on registration and profile, without duplicate documents',async({page})=>{
  await open(page,'presenter','#papers');await fillRegistration(page);await page.getByLabel('Paper title').fill('Ponuda');await page.getByLabel('Abstract').fill('research '.repeat(210));await page.getByRole('button',{name:'Submit paper',exact:true}).click();
  await expect(page.locator('.offer-card')).toHaveCount(1);await expect(page.locator('.offer-card')).toContainText('290,00');

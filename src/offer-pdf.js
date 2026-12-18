@@ -1,6 +1,6 @@
 import {PDFDocument,rgb} from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import {offerNumber,money} from './offers.js';
+import {offerNumber,money,issuerBankName} from './offers.js';
 
 // PDFs are rendered from the saved snapshot, never from today's prices/profile.
 export async function offerPdf(o){
@@ -31,8 +31,16 @@ export async function offerPdf(o){
  ensure(160);y+=12;
  for(const [label,value] of [['Ukupno prije popusta',o.baseCents],[`Odobreni popust (${o.percent}%)`,-o.discountCents],['Iznos nakon popusta',o.netCents],[o.taxRate?'PDV (25%)':'Dodatni PDV',o.taxCents]]){text(label,300,y,9,gray);text(money(value),475,y,9);y+=21;}
  text(o.totalCents===0?'BEZ NAKNADE':'ZA UPLATU',300,y,12);text(money(o.totalCents),465,y,12);y+=33;
- const notes=[o.taxRate?'Kotizacija za goste: na iznos nakon popusta obračunat je PDV od 25%.':'Kotizacija za autore: iskazana cijena je konačna, bez dodatnog obračuna PDV-a.',o.promoCode?`Iskorišteni kod popusta: ${o.promoCode}`:'',o.totalCents===0?'Odobreno je potpuno oslobođenje od kotizacije. Uplata nije potrebna.':`Uvjeti plaćanja: uplata po ponudi do ${fmt(until)}`, `Primatelj: ${o.issuer.name}\n${o.issuer.address}\nIBAN: ${o.issuer.iban}\nSWIFT/BIC: ${o.issuer.bic}\nOpis plaćanja: ${offerNumber(o)}`,o.note,'Ova ponuda nije račun niti potvrda o uplati. Za pitanja i ispravke: '+o.issuer.email];
- for(const note of notes.filter(Boolean)){for(const row of lines(note,515,9)){ensure(14);text(row,40,y,9);y+=14;}y+=12;}
+ const bank=issuerBankName(o.issuer);
+ const payment=[`Primatelj: ${o.issuer.name}`,o.issuer.address,bank&&`Naziv banke: ${bank}`,
+   `SWIFT/BIC: ${o.issuer.bic}`,`IBAN: ${o.issuer.iban}`,`Opis plaćanja: ${offerNumber(o)}`].filter(Boolean).join('\n');
+ const notes=[o.taxRate?'Kotizacija za goste: na iznos nakon popusta obračunat je PDV od 25%.':'Kotizacija za autore: iskazana cijena je konačna, bez dodatnog obračuna PDV-a.',o.promoCode?`Iskorišteni kod popusta: ${o.promoCode}`:'',o.totalCents===0?'Odobreno je potpuno oslobođenje od kotizacije. Uplata nije potrebna.':`Uvjeti plaćanja: uplata po ponudi do ${fmt(until)}`,payment,o.note,'Ova ponuda nije račun niti potvrda o uplati. Za pitanja i ispravke: '+o.issuer.email];
+ for(const note of notes.filter(Boolean)){
+   const rows=lines(note,515,9);
+   if(note===payment)ensure(rows.length*14);
+   for(const row of rows){ensure(14);text(row,40,y,9);y+=14;}
+   y+=12;
+ }
  const pages=pdf.getPages();pages.forEach((p,i)=>{p.drawLine({start:{x:40,y:49},end:{x:555,y:49},color:line,thickness:.6});p.drawText('PILC 2027 · Organizacijski odbor · Elektronički izrađena ponuda',{x:40,y:33,size:7,font,color:gray});p.drawText(`${i+1} / ${pages.length}`,{x:525,y:33,size:7,font,color:gray});});
  return pdf.save();
 }

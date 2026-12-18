@@ -195,6 +195,12 @@ nav a[href="#academy"]{max-width:none;white-space:nowrap;line-height:1.4}
 .session-people>div>.muted{display:block}
 html[data-theme=dark] .editor-session-row .danger,html[data-theme=dark] .editor-person-row .danger{color:#ffb4a5}
 
+.payment-details dl{display:flex;flex-wrap:wrap;gap:16px 48px;margin:20px 0 0;padding-top:18px;border-top:1px solid var(--line)}
+.payment-details dl div{min-width:0}
+.payment-details dt{color:var(--muted);font-size:12px}
+.payment-details dd{margin:4px 0 0;font-weight:600;user-select:all;overflow-wrap:anywhere}
+@media(max-width:600px){.payment-details dl{flex-direction:column;gap:12px}}
+
 /* Bilingual site editor and public homepage notice */
 .content-editor-layout{display:grid;grid-template-columns:minmax(235px,27%) minmax(0,1fr);align-items:start;gap:26px}
 .content-section-menu.panel{display:grid;gap:7px;margin:0;padding:20px;border-radius:22px;box-shadow:var(--shadow)}
