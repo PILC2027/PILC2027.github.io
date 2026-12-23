@@ -121,7 +121,33 @@ test('participant registration separates guests and authors',async({page})=>{
  await page.getByRole('button',{name:'Select standard'}).click();await expect(page.locator('#guest-registration-form')).toContainText('200 EUR');
  await page.getByRole('button',{name:'Select PAR',exact:true}).click();await expect(page.getByLabel(/^Discount code/)).toBeVisible();await page.getByLabel(/^Discount code/).fill('P100ABC');await page.getByLabel('Billing address').fill('Test 1');await page.getByLabel('City and postal code').fill('51000 Rijeka');await page.getByLabel('Country',{exact:true}).fill('Croatia');await page.locator('#guest-registration-form [name=terms]').check();await page.getByRole('button',{name:'Submit guest registration'}).click();await expect(page.getByRole('status')).toContainText('Registration received');
  await page.getByRole('button',{name:'Paper/Author Registration',exact:true}).click();await expect(page.locator('.fee-card')).toHaveCount(4);
- await expect(page.getByRole('link',{name:'Open proceedings · PDF'})).toHaveAttribute('href','https://repozitorij.par.hr/object/par:11/FILE0');
+});
+
+test('public PILC proceedings show the newest PDF first on home and both registration tabs',async({page})=>{
+ await open(page,'signedout','#home');
+ const panel=page.locator('section.panel').filter({has:page.getByRole('heading',{name:/Digital PILC proceedings|Zbornici radova PILC/})});
+ const links=panel.getByRole('link');
+ for(const [lang,width] of [['en',1440],['hr',360]]){
+  await page.setViewportSize({width,height:850});
+  if(lang==='hr')await page.getByLabel('Switch to Croatian').click();
+  for(const view of ['home','guest','authors']){
+   if(view==='home')await page.goto('/?test=signedout#home');
+   else {
+    if(view==='guest')await page.goto('/?test=signedout#papers');
+    await page.locator(`[data-action="registration-${view}"]`).click();
+   }
+   await expect(links).toHaveText(lang==='hr'
+     ? ['Otvori zbornik PILC 2026 · PDF','Otvori zbornik PILC 2025 · PDF']
+     : ['Open 2026 proceedings · PDF','Open 2025 proceedings · PDF']);
+   for(const [idx,id] of [[0,12],[1,11]]){
+    await expect(links.nth(idx)).toBeVisible();
+    await expect(links.nth(idx)).toHaveAttribute('href',`https://repozitorij.par.hr/object/par:${id}/FILE0`);
+    await expect(links.nth(idx)).toHaveAttribute('target','_blank');
+   }
+   expect(await links.first().evaluate(a=>a.parentElement.scrollWidth<=a.parentElement.clientWidth)).toBe(true);
+   if(view==='home')await panel.screenshot({path:`tests/generated/proceedings-${lang}.png`,animations:'disabled'});
+  }
+ }
 });
 
 test('admin generates codes, previews and claims once, sees permanent history',async({page})=>{

@@ -250,7 +250,19 @@ function registrationDetails(s){const r=s.registration;if(!r)return '';return `<
 function publicView(){switch(route()){case 'about':return about();case 'papers':return papers();case 'contact':return contact();case 'programme':return programmeView(false);case 'academy':return programmeView(true);default:return home();}}
 async function loadPublicData(){const user=state.user;try{const [sessions,presenters]=await Promise.all([api.sessions(),api.presenters()]);if(state.user!==user||approved())return;state.sessions=sessions;state.presenters=presenters;render();}catch{}}
 
-function proceedings(){return `<section class="panel section"><h2>${t('Digital PILC proceedings','Digitalno izdanje Zbornika PILC')}</h2><p>${t('Available in the PAR institutional repository.','Dostupno u institucijskom repozitoriju Veleučilišta PAR.')}</p><a class="btn secondary" href="https://repozitorij.par.hr/object/par:11/FILE0" target="_blank" rel="noopener noreferrer">${t('Open proceedings · PDF','Otvori zbornik · PDF')}</a></section>`;}
+function proceedings(){
+  const editions = [
+    {year:2026, url:'https://repozitorij.par.hr/object/par:12/FILE0'},
+    {year:2025, url:'https://repozitorij.par.hr/object/par:11/FILE0'}
+  ];
+  return `<section class="panel section">
+    <h2>${t('Digital PILC proceedings','Zbornici radova PILC')}</h2>
+    <p>${t('Available in the PAR institutional repository.','Dostupno u institucijskom repozitoriju Veleučilišta PAR.')}</p>
+    <div class="button-row">${editions.map(({year,url})=>`
+      <a class="btn secondary" href="${url}" target="_blank" rel="noopener noreferrer">${t(`Open ${year} proceedings`,`Otvori zbornik PILC ${year}`)} · PDF</a>`).join('')}
+    </div>
+  </section>`;
+}
 function paymentDetails(){
   const author=state.registrationTab==='authors',issuer=ISSUERS[author?'authors':'guests'];
   const rows=[[t('Bank name','Naziv banke'),issuerBankName(issuer)],['SWIFT/BIC',issuer.bic],['IBAN',issuer.iban]];
